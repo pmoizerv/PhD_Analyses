@@ -9,7 +9,7 @@ DFE inference & plotting script with alpha and configurable fixed parameters
 - Reads a JSON config, mapping each population to its parametrization and optional fixed_params
 - Plots multi-population DFE bar plot and alpha bar plot
 - The .csv files are processed SFS files with two columns: 'neutral' and 'selected', to match the fastDFE style
-- Run: python3 plot_dfe.py --config config.json pop1-40.csv pop2-50.csv pop3-26.csv ...
+- Run: python3 run_and_plot_dfe.py --config config.json pop1-40.csv pop2-50.csv pop3-26.csv ...
 
 Example config.json:
 {
