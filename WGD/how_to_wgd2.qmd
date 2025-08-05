@@ -1,0 +1,70 @@
+---
+title: "WGD2"
+author: "Panagiotis Zervakis"
+format:
+  html:
+    toc: true
+    toc-title: Contents
+    code-fold: true
+editor: visual
+---
+
+## WGD2
+## Still not published, so I only leave the procedure for now
+
+wgd v2 is a python package upgraded from the original wgd package aiming for the inference and timing of ancient whole-genome duplication (WGD) events.\
+The github page can be found [here](https://github.com/heche-psb/wgd?tab=readme-ov-file "github page"). Most useful link is probably the [docs](https://wgdv2.readthedocs.io/en/latest/recipes.html "Recipies"). Start by following the recipes
+
+## What you need
+
+As of today (March 2024), it is quite hard to install it. I have made a conda env that seems to work. As all my conda envs should be on uppmax under `/proj/uppstore2019057/nobackup/tools/conda/WGD2_REINSTALL`
+
+Other than the installation, you need a cds file. Careful! The cds.fasta files that come with NBIS annotation contain all transcripts, I believe with adaptors and/or UTRs. Instead, you need to run `agat_sp_extract_sequences.pl` on the gff and extract the CDSs. So you need:
+
+-   wgd2 installation
+
+-   fasta file with cds. To Get that you need
+
+    -   gff file
+
+    -   reference/assembly fasta
+
+-   Newick tree with phylogenetic dating for as many nodes as possible. Used in the wgd focus step
+
+## How to do it
+
+-   Get the longest isoforms of your gff file with `agat_sp_keep_longest_isoform.pl`
+-   Extract cds sequences with `agat_sp_extract_sequences.pl`
+    -   Careful! Your fasta file must be folded so that each line contains at most 60 bases. Fix with `fold -w 60` or `seqtk seq -l 60` if needed
+    -   For some reason, when I run this on *L.tenue* I got some empty cds sequences. There are some weird inputs in the .gff. Specifically, it contains some contigs besides the LG1-10 and these behave weirdly since they don't exist in the reference fasta. To remove empty inputs, here is an awk oneliner I found online: `awk 'BEGIN {RS = ">" ; FS = "\n" ; ORS = ""} {if ($2) print ">"$0}' Ltenue_AGAT_longest_cds_exctract_sequences.fasta`
+-   Step 1: Run the wgd dmd
+    -   `wgd dmd ${1} -I 3 -e 1e-12 --to_stop -n 6 --cds -o Strict_Parameters`
+    -   You may want to run it with some options. If it creates huge gene families, think about lowering the e-value threshold or raising the inflation options. Also you might want to consider "true" cds, i.e. starting with ATG, being a multiple of 3 etc with the option --cds. Finally, you might want to use the --to_stop to stop the translation in the first stop codon. I did that (see folders with name "Strict_parameters").
+    -   You can run this with `--globalmrbh` between different species to make groups between them. See below on how to continue in that case
+-   Step 2: Run the wgd ksd
+    -   `wgd ksd wgd_dmd/${1}.tsv ${1}`
+    -   Depending on what you did in step 1 it might take extremely long or it will be fairly fast. The biggest the gene family groups (i.e. the longest the myspecies.tsv rows), the longest it will take. Also, more resources will be needed. Finally, sometimes for reason I have not yet understood but is probably related with the incompatibility of plot production and processors in uppmax, plots are not produced. However, you have the results in myspecies.tsv.ks.tsv format. In this case you can run the wgd viz (see Step 3).
+        -   Regarding that error: I asked the uppmax support and told me to add `export DISPLAY=:1Xvfb :1 -screen 0 1680x1050x16 &` Didn't work. Then I asked chatgpt, giving the error and it suggested `Xvfb :1 -screen 0 1680x1050x16 -nolisten tcp -nolisten unix &` Seems to be working but not sure yet. Still get an `QStandardPaths: XDG_RUNTIME_DIR points to non-existing path '/run/user/51878', please create it with 0700 permissions` warning. This seem to be quited down by simply `export XDG_RUNTIME_DIR=${SNIC_TMP}`. BTW, if you start multiple jobs on the same node, you will get a "Fatal server error" warning. I think this is fine, it runs anyway.
+    -   If you run this on multiple species it should look something like this: `wgd ksd wgd_dmd_globalmrbh_simplenames/global_MRBH.tsv --extraparanomeks Lleonii.tsv.ks.tsv -sp linum.nw --reweight -o wgd_globalmrbh_ks --spair "Lleonii;Lperenne" --spair "Lleonii;Lgrandiflorum" --spair "Lleonii;Ltrigynum" --spair "Lleonii;Ltenue" --spair "Lleonii;Lleonii" --plotkde --nthreads 9 Lleonii Lperenne Lgrandiflorum Ltrigynum Ltenue` Notice that you must provide the cds sequences at the end. I think they have forgotten that in the recipes and you get an error if you forget it.
+-   Step 3 (extra): Run wgd viz
+    -   This command produces plots under different (elmm) models. You can also use it if wgd ksd doesn't produce plots. This is a good way to get a view on where there might be WGD peaks
+-   Step 4 : Run wgd syn
+    -   If you want synteny plots (and you probably want), run this. It provides some nice plots about which parts of the genome are duplicated. The problem is, for some reason it doesn't work with sbatch. It works when running interactively. It should work if you run it with the uppamx suggestions on the display (see above)
+-   Step 5: run wgd peak
+    -   This step we detect possible peaks emerged in the anchor *K*~S~ distribution. Run it with the example in heuristic for WGD dating. There is an option the chooses the minimum length of the scaffolds used. You might need to change that.
+-   Step 6: Run wgd dmd
+    -   Here we run dmd again to select the orthogroups for molecular dating.
+-   Step 7: Run wgd focus
+    -   This step does the actual dating. Here is where you will need the tree in newick format. I am not sure but it might be possible to get it from wgd, if you follow the usage on phylogenetic inference. Personally, I made on myself based on the (*Ruiz-martin et al. 2018)*. Note: If you set the tmpdir in another folder, there is a bug and you will get an error
+-   Step 8: Plot the mcmctree with postplot.py
+    -   Plot the final plot to get the wgd age
+
+## Problems
+
+There can be many. Hopefully the program will get more user-friendly
+
+- For starters, and IMPORTANT: during the installation install first numpy (with python 3.8) and the all the rest.
+
+- Another problem is the input files. They need to be formatted correctly
+
+- The problem is that the cds.fasta from nBIS have rRNA and I want to get rid of them.

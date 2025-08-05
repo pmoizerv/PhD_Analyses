@@ -1,0 +1,1539 @@
+---
+title: "repeat_analyses_plots"
+author: "Panagiotis Zervakis"
+format:
+  html:
+    toc: true
+    toc-title: Contents
+    code-fold: true
+editor: visual
+---
+
+## Repeat analyses
+
+I will describe how I analysed the repeat content in Slocus vs rest of genome
+
+## Get repeat stats
+
+-   Run [HiTE](https://github.com/CSU-KangHu/HiTE). Example in README.md
+-   Extra step: Run [NTE](https://github.com/CSU-KangHu/NeuralTE/tree/master) with TSD (that is the difference from default HiTE). Example: `python /project/dir/nobackup/Lgrandiflorum_genome/04_results/repeat_analyses/NeuralTE/src/Classifier.py --data /project/dir/nobackup/Lgrandiflorum_genome/04_results/repeat_analyses/hite_out/confident_TE.cons.fa --model_path /project/dir/nobackup/Lgrandiflorum_genome/04_results/repeat_analyses/NeuralTE/models/NeuralTE_model.h5 --keep_raw 1 --outdir /project/dir/nobackup/Lgrandiflorum_genome/04_results/repeat_analyses/NeuralTE_out_nogen/ --thread 20 --is_plant 1`
+-   Run RepeatMasker both on the full genome and the indel on sensitive mode (this is the difference from the default output of HiTE). Example in README.md
+
+Then you get a \*.tbl file with the stats. Pass these stats in a \*.csv like the following and process. ~~I couldn't find a proper way to parse the RepeatModeler output so do it manually. Yup, it's boring.~~ I made some functions to do that, look below. Make sure that they are parsed correctly, the functions can be better.
+
+```{r}
+#Maybe that works. But you'll have to check manually which categories exist and add or remove:
+setwd("~/analyses_Slocus/repeat_analyses/hite/")
+library(tibble)
+library(stringr)
+
+
+# Function to parse the number of elements and length occupied from RepeatMasker output
+parse_repeatmasker_data <- function(file_path) {
+  # Read the file as a list of lines
+  lines <- readLines(file_path)
+  
+  # Helper function to extract numbers more accurately after the keyword (for elements)
+  extract_number_after_keyword <- function(keyword) {
+    line <- lines[str_detect(lines, keyword)]
+    number <- as.numeric(str_extract(line, "(?<=\\s)\\d+(?=\\s)"))  # Extracts only the number surrounded by spaces
+    return(number)
+  }
+  
+  # Helper function to extract length occupied (second number after keyword)
+  extract_length_after_keyword <- function(keyword) {
+    line <- lines[str_detect(lines, keyword)]
+    length_occupied <- as.numeric(str_extract_all(line, "\\d+")[[1]][2])  # Extracts the second number in the line
+    return(length_occupied)
+  }
+
+    # Helper function to extract length occupied (second number after keyword) # For Ty1_Copia, Gypsy_DIRS1
+  extract_length_after_keyword_3 <- function(keyword) {
+    line <- lines[str_detect(lines, keyword)]
+    length_occupied <- as.numeric(str_extract_all(line, "\\d+")[[1]][3])  # Extracts the third number in the line
+    return(length_occupied)
+  }
+  
+      # Helper function to extract length occupied (second number after keyword) # For L1/CIN4, Tc1_IS630_Pogo
+  extract_length_after_keyword_4 <- function(keyword) {
+    line <- lines[str_detect(lines, keyword)]
+    length_occupied <- as.numeric(str_extract_all(line, "\\d+")[[1]][4])  # Extracts the fourth number in the line
+    return(length_occupied)
+  }
+  
+  # Extract number of elements
+  retroelements <- extract_number_after_keyword("Retroelements")
+  sines <- extract_number_after_keyword("SINEs")
+  lines_val <- extract_number_after_keyword("LINEs:")
+  l1_cin4 <- extract_number_after_keyword("L1/CIN4")
+  ltr <- extract_number_after_keyword("LTR elements")
+  ty1_copia <- extract_number_after_keyword("Ty1/Copia")
+  gypsy_dirs1 <- extract_number_after_keyword("Gypsy/DIRS1")
+  retroviral <- extract_number_after_keyword("Retroviral")
+  dna_transposons <- extract_number_after_keyword("DNA transposons")
+  hobo_activator <- extract_number_after_keyword("hobo-Activator")
+  tc1_is630_pogo <- extract_number_after_keyword("Tc1-IS630-Pogo")
+  tourist_harbinger <- extract_number_after_keyword("Tourist/Harbinger")
+  other <- extract_number_after_keyword("Other")
+  rolling_circles <- extract_number_after_keyword("Rolling-circles")
+  unclassified <- extract_number_after_keyword("Unclassified")
+  small_rna <- extract_number_after_keyword("Small RNA")
+  simple_repeats <- extract_number_after_keyword("Simple repeats")
+  low_complexity <- extract_number_after_keyword("Low complexity")
+  
+  # Extract length occupied OBS! different functions
+  total_len <- extract_number_after_keyword("total length")
+  masked_len <- extract_number_after_keyword("bases masked")
+  retroelements_len <- extract_length_after_keyword("Retroelements")
+  sines_len <- extract_length_after_keyword("SINEs")
+  lines_len <- extract_length_after_keyword("LINEs:")
+  l1_cin4_len <- extract_length_after_keyword_4("L1/CIN4")
+  ltr_len <- extract_length_after_keyword("LTR elements")
+  ty1_copia_len <- extract_length_after_keyword_3("Ty1/Copia")
+  gypsy_dirs1_len <- extract_length_after_keyword_3("Gypsy/DIRS1")
+  retroviral_len <- extract_length_after_keyword("Retroviral")
+  dna_transposons_len <- extract_length_after_keyword("DNA transposons")
+  hobo_activator_len <- extract_length_after_keyword("hobo-Activator")
+  tc1_is630_pogo_len <- extract_length_after_keyword_4("Tc1-IS630-Pogo")
+  tourist_harbinger_len <- extract_length_after_keyword("Tourist/Harbinger")
+  other_len <- extract_length_after_keyword("Other")
+  rolling_circles_len <- extract_length_after_keyword("Rolling-circles")
+  unclassified_len <- extract_length_after_keyword("Unclassified")
+  small_rna_len <- extract_length_after_keyword("Small RNA")
+  simple_repeats_len <- extract_length_after_keyword("Simple repeats")
+  low_complexity_len <- extract_length_after_keyword("Low complexity")
+  
+  # Create two separate tibbles, one for number of elements and one for length occupied
+  elements_tibble <- tibble(
+    Retroelements = retroelements,
+    SINEs = sines,
+    LINEs = lines_val,
+    L1_CIN4 = l1_cin4,
+    LTR = ltr,
+    Ty1_Copia = ty1_copia,
+    Gypsy_DIRS1 = gypsy_dirs1,
+    Retroviral = retroviral,
+    DNA_transposons = dna_transposons,
+    hobo_Activator = hobo_activator,
+    Tc1_IS630_Pogo = tc1_is630_pogo,
+    Tourist_Harbinger = tourist_harbinger,
+    Other = other,
+    Rolling_circles = rolling_circles,
+    Unclassified = unclassified,
+    Small_RNA = small_rna,
+    Simple_repeats = simple_repeats,
+    Low_complexity = low_complexity
+  )
+  
+  length_tibble <- tibble(
+    total_length = total_len,
+    bases_masked = masked_len,
+    Retroelements = retroelements_len,
+    SINEs = sines_len,
+    LINEs = lines_len,
+    L1_CIN4 = l1_cin4_len,
+    LTR = ltr_len,
+    Ty1_Copia = ty1_copia_len,
+    Gypsy_DIRS1 = gypsy_dirs1_len,
+    Retroviral = retroviral_len,
+    DNA_transposons = dna_transposons_len,
+    hobo_Activator = hobo_activator_len,
+    Tc1_IS630_Pogo= tc1_is630_pogo_len,
+    Tourist_Harbinger = tourist_harbinger_len,
+    Other = other_len,
+    Rolling_circles = rolling_circles_len,
+    Unclassified = unclassified_len,
+    Small_RNA = small_rna_len,
+    Simple_repeats = simple_repeats_len,
+    Low_complexity = low_complexity_len
+  )
+  
+  return(list(elements_tibble = elements_tibble, length_tibble = length_tibble))
+}
+
+# Define the files
+lper_all_path <- "Linum_perenne_hap1_noMit_noPlast_rm_folded.fasta.tbl"  
+lper_indel_path <- "indel_Lper.fa.tbl"
+lper_c2_path <- "c2_Lper.fasta.tbl"
+lper_c9_path <- "c9_Lper.fasta.tbl"
+lper_c26_path <- "c26_Lper.fasta.tbl"
+lper_c47_path <- "c47_Lper.fasta.tbl"
+
+lgra_all_path <- "Linum_grandiflorum_hap1_noMit_noPlast_rm_folded.fasta.tbl"
+lgra_indel_path <- "indel_Lgra_minimap.fa.tbl"
+lgra_c23_path <- "c23_Lgra.fa.tbl"
+
+lten_all_path <- "REF_LA_me_pol_v1_noThrips.fa.tbl"
+lten_indel_path <- "indel_lten.fa.tbl"
+lten_LG10_path <- "LG10_lten.fa.tbl"
+
+# Parse
+lper_all_parserep <- parse_repeatmasker_data(lper_all_path)
+lper_indel_parserep <- parse_repeatmasker_data(lper_indel_path)
+lper_c2_parserep <- parse_repeatmasker_data(lper_c2_path)
+lper_c9_parserep <- parse_repeatmasker_data(lper_c9_path)
+lper_c26_parserep <- parse_repeatmasker_data(lper_c26_path)
+lper_c47_parserep <- parse_repeatmasker_data(lper_c47_path)
+
+
+lgra_all_parserep <- parse_repeatmasker_data(lgra_all_path)
+lgra_indel_parserep <- parse_repeatmasker_data(lgra_indel_path)
+lgra_c23_parserep <- parse_repeatmasker_data(lgra_c23_path)
+
+lten_all_parserep <- parse_repeatmasker_data(lten_all_path)
+lten_indel_parserep <- parse_repeatmasker_data(lten_indel_path)
+lten_LG10_parserep <- parse_repeatmasker_data(lten_LG10_path)
+
+# Make Lper dataframes
+lper_all_count_df <- as.data.frame(lper_all_parserep$elements_tibble)
+lper_indel_count_df <- as.data.frame(lper_indel_parserep$elements_tibble)
+lper_c2_count_df <- as.data.frame(lper_c2_parserep$elements_tibble)
+lper_c9_count_df <- as.data.frame(lper_c9_parserep$elements_tibble)
+lper_c26_count_df <- as.data.frame(lper_c26_parserep$elements_tibble)
+lper_c47_count_df <- as.data.frame(lper_c47_parserep$elements_tibble)
+Lper_count_df <- rbind(lper_all_count_df, lper_indel_count_df, lper_c2_count_df, lper_c9_count_df, lper_c26_count_df, lper_c47_count_df)
+rownames(Lper_count_df) <- c("All_genome", "S_locus", "Contig_2", "Contig_9", "Contig_26", "Contig_47")
+
+
+lper_all_len_df <- as.data.frame(lper_all_parserep$length_tibble)
+lper_indel_len_df <- as.data.frame(lper_indel_parserep$length_tibble)
+lper_c2_len_df <- as.data.frame(lper_c2_parserep$length_tibble)
+lper_c9_len_df <- as.data.frame(lper_c9_parserep$length_tibble)
+lper_c26_len_df <- as.data.frame(lper_c26_parserep$length_tibble)
+lper_c47_len_df <- as.data.frame(lper_c47_parserep$length_tibble)
+Lper_len_df <- rbind(lper_all_len_df, lper_indel_len_df, lper_c2_len_df, lper_c9_len_df, lper_c26_len_df, lper_c47_len_df)
+rownames(Lper_len_df) <- c("All_genome", "S_locus", "Contig_2", "Contig_9", "Contig_26", "Contig_47")
+
+#Lgra dataframes
+lgra_all_count_df <- as.data.frame(lgra_all_parserep$elements_tibble)
+lgra_indel_count_df <- as.data.frame(lgra_indel_parserep$elements_tibble)
+lgra_c23_count_df <- as.data.frame(lgra_c23_parserep$elements_tibble)
+Lgra_count_df <- rbind(lgra_all_count_df, lgra_indel_count_df, lgra_c23_count_df)
+rownames(Lgra_count_df) <- c("All_genome", "S_locus", "Contig_23")
+
+Lgra_all_len_df <- as.data.frame(lgra_all_parserep$length_tibble)
+Lgra_indel_len_df <- as.data.frame(lgra_indel_parserep$length_tibble)
+lgra_c23_count_df <- as.data.frame(lgra_c23_parserep$length_tibble)
+Lgra_len_df<- rbind(Lgra_all_len_df,Lgra_indel_len_df,lgra_c23_count_df)
+rownames(Lgra_len_df) <- c("All_genome", "S_locus", "Contig_23")
+# Subtract the numbers of the S-locus from the total
+#Lgra_len_df[1,] <- Lgra_len_df[1,]-Lgra_len_df[2,]
+
+#Lten dataframes
+lten_all_count_df <- as.data.frame(lten_all_parserep$elements_tibble)
+lten_indel_count_df <- as.data.frame(lten_indel_parserep$elements_tibble)
+lten_LG10_count_df <- as.data.frame(lten_LG10_parserep$elements_tibble)
+lten_count_df <- rbind(lten_all_count_df, lten_indel_count_df, lten_LG10_count_df)
+rownames(lten_count_df) <- c("All_genome", "S_locus", "LG10")
+
+lten_all_len_df <- as.data.frame(lten_all_parserep$length_tibble)
+lten_indel_len_df <- as.data.frame(lten_indel_parserep$length_tibble)
+lten_LG10_count_df <- as.data.frame(lten_LG10_parserep$length_tibble)
+lten_len_df<- rbind(lten_all_len_df,lten_indel_len_df,lten_LG10_count_df)
+rownames(lten_len_df) <- c("All_genome", "S_locus", "LG10")
+
+
+```
+
+## Process
+
+### Functions
+
+```{r}
+
+# Do a binomial for the counts 
+# Binomial test function with dynamic p based on segment lengths, and added sum tests
+binomial_test_each_column <- function(table, lengths) {
+    results <- list() 
+    row_names <- rownames(table)
+    total_length <- lengths[1]  # Assuming the first element in lengths is the total genome length
+    
+    # Iterate through columns (each TE type)
+    for (col_name in colnames(table)) {
+        all_count_genome <- table[1, col_name]  # First row counts (whole genome)
+        
+        # Iterate through all other rows except the first one (for comparisons)
+        for (i in 2:nrow(table)) {
+            sloc_count <- table[i, col_name]
+            all_count_trials <- all_count_genome  # Total genome count for trials
+            
+            # # Skip if counts or lengths are zero to avoid errors
+            # if (all_count_trials == 0 || sloc_count == 0 || lengths[i] == 0) {
+            #     next
+            # }
+            
+            # Skip if counts or lengths are zero to avoid errors
+            if (all_count_trials == 0 || lengths[i] == 0) {
+                next
+            }
+
+            # Calculate p as the proportion of the segment length to the total genome length
+            p <- lengths[i] / total_length
+            
+            # Calculate the expected number of elements based on the proportion
+            expected_count <- p * all_count_genome
+            
+            # Perform binomial test comparing the current row's TE count to the total genome
+            test_result <- binom.test(sloc_count, all_count_trials, p = p, alternative = "two.sided", conf.level = 0.95)
+            observed_proportion <- sloc_count / all_count_trials
+            
+            # Determine direction (higher/lower/equal)
+            direction <- if (observed_proportion > p) {
+                "higher"
+            } else if (observed_proportion < p) {
+                "lower"
+            } else {
+                "equal"
+            }
+
+            # Store results using row names and column names for clarity
+            result_key <- paste(row_names[i], "Col", col_name)
+            results[[result_key]] <- list(
+                test_result = test_result,
+                direction = direction,
+                p_value = test_result$p.value,
+                proportion = p,  # Include the proportion for this TE in the results
+                expected_count = expected_count  # Store the expected count as well
+            )
+        }
+    }
+
+    # Perform the binomial test on the sum of each row compared to the first row across all columns
+    all_sum_genome <- sum(table[1,c("Retroelements","DNA_transposons","Rolling_circles","Unclassified","Simple_repeats","Low_complexity")])  # Total count of all TEs in the first row (whole genome)
+    
+    # Iterate through all rows except the first one to calculate sum binomial tests
+    for (i in 2:nrow(table)) {
+        sloc_sum <- sum(table[i,c("Retroelements","DNA_transposons","Rolling_circles","Unclassified","Simple_repeats","Low_complexity")])  # Sum of the current row (all TEs in that segment)
+        all_sum_trials <- all_sum_genome  # Total genome count for trials
+
+        # Skip if lengths are zero to avoid errors
+        if (sloc_sum == 0 || lengths[i] == 0) {
+            next
+        }
+
+        # Calculate p as the proportion of the segment length to the total genome length
+        p_sum <- lengths[i] / total_length
+
+        # Calculate the expected sum based on the proportion
+        expected_sum <- p_sum * all_sum_genome
+
+        # Perform binomial test on the summed counts
+        test_sum_result <- binom.test(sloc_sum, all_sum_trials, p = p_sum, alternative = "two.sided", conf.level = 0.95)
+        observed_sum_proportion <- sloc_sum / all_sum_trials
+        
+        # Determine direction for the sum comparison (higher/lower/equal)
+        sum_direction <- if (observed_sum_proportion > p_sum) {
+            "higher"
+        } else if (observed_sum_proportion < p_sum) {
+            "lower"
+        } else {
+            "equal"
+        }
+
+        # Store the result for the sum of this row compared to the first row
+        sum_result_key <- paste(row_names[i], "SUM")
+        results[[sum_result_key]] <- list(
+            test_result = test_sum_result,
+            direction = sum_direction,
+            p_value = test_sum_result$p.value,
+            proportion = p_sum,  # Proportion for the summed test
+            expected_count = expected_sum  # Expected sum based on p_sum
+        )
+    }
+
+    return(results)
+}
+
+
+
+### PLOT (look below for p value adjustment)
+
+plot_binomial_results_per_row <- function(results_count) {
+    # Get unique row labels from the result categories (e.g., "Group A", "Group B", etc.)
+    unique_rows <- unique(sub("Col.*", "", names(results_count))) 
+    
+    # Iterate over each row (except the first row since it's the baseline)
+    for (row_label in unique_rows) {
+        # Filter results related to the current row
+        filtered_results <- results_count[grepl(row_label, names(results_count))]
+        
+        # Initialize vectors to store the extracted data
+        categories <- names(filtered_results)
+        observed_proportions <- numeric(length(categories))
+        lower_CIs <- numeric(length(categories))
+        upper_CIs <- numeric(length(categories))
+        directions <- character(length(categories))
+        p_values <- numeric(length(categories))
+        expected_proportions <- numeric(length(categories))  # New addition
+        
+        # Loop through each category to extract the data for the current row
+        for (i in seq_along(categories)) {
+            category <- categories[i]
+            
+            # Extract values
+            observed_proportions[i] <- filtered_results[[category]]$test_result$estimate
+            lower_CIs[i] <- filtered_results[[category]]$test_result$conf.int[1]
+            upper_CIs[i] <- filtered_results[[category]]$test_result$conf.int[2]
+            directions[i] <- filtered_results[[category]]$direction
+            p_values[i] <- filtered_results[[category]]$p_value
+            expected_proportions[i] <- filtered_results[[category]]$proportion  # Extract expected proportion (p)
+        }
+        
+        # Combine the extracted data into a data frame
+        results_df <- data.frame(
+            category = categories,
+            observed_proportion = observed_proportions,
+            lower_CI = lower_CIs,
+            upper_CI = upper_CIs,
+            direction = directions,
+            p_value = p_values,
+            expected_proportion = expected_proportions  # Include expected proportion in the plot data
+        )
+        
+        # Add a column to indicate significance based on the p-value
+        results_df$significance <- ifelse(results_df$p_value < 0.001, "***",
+                                          ifelse(results_df$p_value < 0.01, "**",
+                                                 ifelse(results_df$p_value < 0.05, "*", "")))
+        
+        # Dynamically set the y-position for the stars (right above the CI line)
+        results_df$text_y_position <- results_df$upper_CI + (0.05 * abs(results_df$upper_CI))  # Slightly above the CI
+        
+        # Create the plot with significance stars for the current row
+        plot_title <- paste("Proportion of TEs for", row_label, "with Confidence Intervals")
+        
+        retroplot <- ggplot(results_df, aes(x = reorder(category, observed_proportion), y = observed_proportion)) +
+            geom_point(size = 3, aes(color = direction)) +
+            geom_errorbar(aes(ymin = lower_CI, ymax = upper_CI), width = 0.2) +
+            ylim(0, 0.05) +  
+          # ylim(0, max(results_df$upper_CI, na.rm = TRUE) * 1.2) +  # Adjust ylim to have space for significance stars
+            geom_text(aes(label = significance, y = text_y_position),  # Stars placed just above the upper CI
+                      color = "black", size = 4, na.rm = TRUE) +  # Increase size for better visibility
+            labs(title = plot_title,
+                 y = "Observed Proportion of Successes",
+                 x = "Category") +
+            theme_minimal() +
+            scale_color_manual(values = c("higher" = "blue", "lower" = "red")) +
+            theme(legend.title = element_blank(), 
+                  axis.text.x = element_text(angle = 45, hjust = 1))  # Rotate x-axis labels for readability
+        
+        # Optionally, print the expected proportion in the plot if you want to visualize it
+        # Add a text layer to show expected proportions for each category, ensure valid y-values
+        retroplot <- retroplot +
+            geom_text(aes(label = sprintf("Expected: %.4f", expected_proportion),
+                          y = observed_proportion - 0.05),
+                      color = "darkgreen", size = 3, hjust = 1, na.rm = TRUE)  # Only plot if y-values are valid
+        
+        # Print the plot for the current row comparison
+        print(retroplot)
+        print(results_df)
+    }
+}
+
+
+#Same PLOT but with adjusted pvalues
+
+plot_binomial_results_per_row <- function(results_count) {
+    # Get unique row labels from the result categories (e.g., "Group A", "Group B", etc.)
+    unique_rows <- unique(sub("Col.*", "", names(results_count))) 
+    
+    # Iterate over each row (except the first row since it's the baseline)
+    for (row_label in unique_rows) {
+        # Filter results related to the current row
+        filtered_results <- results_count[grepl(row_label, names(results_count))]
+        
+        # Initialize vectors to store the extracted data
+        categories <- names(filtered_results)
+        observed_proportions <- numeric(length(categories))
+        lower_CIs <- numeric(length(categories))
+        upper_CIs <- numeric(length(categories))
+        directions <- character(length(categories))
+        p_values <- numeric(length(categories))
+        expected_proportions <- numeric(length(categories))  # New addition
+        
+        # Loop through each category to extract the data for the current row
+        for (i in seq_along(categories)) {
+            category <- categories[i]
+            
+            # Extract values
+            observed_proportions[i] <- filtered_results[[category]]$test_result$estimate
+            lower_CIs[i] <- filtered_results[[category]]$test_result$conf.int[1]
+            upper_CIs[i] <- filtered_results[[category]]$test_result$conf.int[2]
+            directions[i] <- filtered_results[[category]]$direction
+            p_values[i] <- filtered_results[[category]]$p_value
+            expected_proportions[i] <- filtered_results[[category]]$proportion  # Extract expected proportion (p)
+        }
+        
+        # Combine the extracted data into a data frame
+        results_df <- data.frame(
+            category = categories,
+            observed_proportion = observed_proportions,
+            lower_CI = lower_CIs,
+            upper_CI = upper_CIs,
+            direction = directions,
+            p_value = p_values,
+            expected_proportion = expected_proportions  # Include expected proportion in the plot data
+        )
+        
+        # Adjust p-values for multiple testing 
+        results_df$adjusted_p_value <- p.adjust(results_df$p_value, method = "BH")
+
+        # Add a column to indicate significance based on the adjusted p-value
+        results_df$significance <- ifelse(results_df$adjusted_p_value < 0.001, "***",
+                                           ifelse(results_df$adjusted_p_value < 0.01, "**",
+                                                  ifelse(results_df$adjusted_p_value < 0.05, "*", "")))
+
+        # Dynamically set the y-position for the stars (right above the CI line)
+        results_df$text_y_position <- results_df$upper_CI + (0.05 * abs(results_df$upper_CI))  # Slightly above the CI
+        
+        # Print the results data frame for verification
+        print(results_df)  # This will print the data frame for each row label
+        
+        # Create the plot with significance stars for the current row
+        plot_title <- paste("Proportion of TEs for", row_label, "with Confidence Intervals")
+        
+        retroplot <- ggplot(results_df, aes(x = reorder(category, observed_proportion), y = observed_proportion)) +
+            geom_point(size = 3, aes(color = direction)) +
+            geom_errorbar(aes(ymin = lower_CI, ymax = upper_CI), width = 0.2) +
+            # ylim(0, 0.05) +
+            ylim(0, max(results_df$upper_CI, na.rm = TRUE) * 1.2) +  # Adjust ylim to have space for significance stars
+            geom_text(aes(label = significance, y = text_y_position),  # Stars placed just above the upper CI
+                      color = "black", size = 4, na.rm = TRUE) +  # Increase size for better visibility
+            labs(title = plot_title,
+                 y = "Observed Proportion of Successes",
+                 x = "Category") +
+            theme_minimal() +
+            scale_color_manual(values = c("higher" = "blue", "lower" = "red")) +
+            theme(legend.title = element_blank(), 
+                  axis.text.x = element_text(angle = 45, hjust = 1))  # Rotate x-axis labels for readability
+        
+        # # Optionally, print the expected proportion in the plot if you want to visualize it
+        # retroplot <- retroplot +
+        #     geom_text(aes(label = sprintf("Expected: %.4f", expected_proportion),
+        #                   y = observed_proportion - 0.05),
+        #               color = "darkgreen", size = 3, hjust = 1, na.rm = TRUE)  # Only plot if y-values are valid
+        # 
+        # # Optionally, print the adjusted p-value on the plot
+        # retroplot <- retroplot +
+        #     geom_text(aes(label = sprintf("Adj. p: %.3f", adjusted_p_value),
+        #                   y = observed_proportion - 0.1),
+        #               color = "purple", size = 3, hjust = 1, na.rm = TRUE)  # Only plot if y-values are valid
+        
+        # Print the plot for the current row comparison
+        print(retroplot)
+        print(results_df)
+    }
+}
+
+
+
+
+
+
+binomial_test_specific_rows <- function(table, successes_row, trials_row, segment_lengths, total_length) { 
+    results <- list() 
+    num_comparisons <- length(colnames(table)) + 1  # Number of comparisons for multiple testing correction (+1 for the sum test)
+    
+    # Helper function to assign stars based on multiple-testing-adjusted p-value
+    assign_stars <- function(p_value) {
+        if (p_value < 0.001) {
+            return("***")
+        } else if (p_value < 0.01) {
+            return("**")
+        } else if (p_value < 0.05) {
+            return("*")
+        } else {
+            return("")
+        }
+    }
+
+    # Part 1: Column-wise binomial tests
+    for (col_name in colnames(table)) { 
+        # Get the successes and trials counts 
+        successes_count <- table[successes_row, col_name] 
+        trials_count <- table[trials_row, col_name] 
+        
+        # Skip if both successes and trials are zero 
+        if (successes_count == 0 && trials_count == 0) { 
+            next  # Skip to the next iteration 
+        }
+        
+        # Get the segment length for the current row of successes
+        segment_length <- segment_lengths[names(segment_lengths) == successes_row]
+        
+        # Check if segment length is available
+        if (length(segment_length) == 0) {
+            stop("Segment length not found for:", successes_row)
+        }
+        
+        # Calculate the expected proportion p for the specific comparison
+        p <- segment_length / total_length  # Proportion based on segment length
+        
+        # Calculate the expected count based on the total trials for that column
+        expected_count <- p * trials_count  # Expected count based on p and total trials
+        
+        # Perform the binomial test
+        test_result <- binom.test(successes_count, trials_count, p = p, alternative = "two.sided", conf.level = 0.95) 
+        
+        # Calculate observed proportion
+        observed_proportion <- successes_count / trials_count 
+        
+        direction <- if (observed_proportion > p) { 
+            "higher" 
+        } else if (observed_proportion < p) { 
+            "lower" 
+        } else { 
+            "equal" 
+        }
+        
+        # Apply Bonferroni correction to p-value
+        adjusted_p_value <- test_result$p.value * num_comparisons
+        adjusted_p_value <- min(adjusted_p_value, 1)  # Ensure p-value does not exceed 1
+        
+        # Assign stars based on the adjusted p-value
+        stars <- assign_stars(adjusted_p_value)
+
+        # Store results using the column name 
+        results[[col_name]] <- list(
+            test_result = test_result, 
+            direction = direction, 
+            p_value = test_result$p.value,  # Unadjusted p-value
+            adjusted_p_value = adjusted_p_value,  # Bonferroni-adjusted p-value
+            stars = stars,  # Significance stars
+            proportion = p,  # Include the expected proportion in the results
+            observed_count = successes_count,  # Include the observed count in the results
+            expected_count = expected_count  # Include the expected count in the results
+        ) 
+    }
+    
+    # Part 2: Sum-based binomial tests (sum of multiple columns across rows)
+    # Sum for the trials_row (which is now the baseline for comparison)
+    trials_sum <- sum(table[trials_row, c("Retroelements", "DNA_transposons", "Rolling_circles", "Unclassified", "Simple_repeats", "Low_complexity")])  # Total count for the trials row
+
+    # Sum for the successes_row
+    successes_sum <- sum(table[successes_row, c("Retroelements", "DNA_transposons", "Rolling_circles", "Unclassified", "Simple_repeats", "Low_complexity")])
+
+    # Skip if lengths are zero to avoid errors
+    if (successes_sum == 0 || segment_lengths[successes_row] == 0) {
+        return(results)
+    }
+
+    # Calculate p as the proportion of the segment length to the total genome length
+    p_sum <- segment_lengths[successes_row] / total_length
+
+    # Calculate the expected sum based on the proportion
+    expected_sum <- p_sum * trials_sum
+
+    # Perform binomial test on the summed counts
+    test_sum_result <- binom.test(successes_sum, trials_sum, p = p_sum, alternative = "two.sided", conf.level = 0.95)
+    observed_sum_proportion <- successes_sum / trials_sum
+    
+    # Apply Bonferroni correction to p-value
+    adjusted_sum_p_value <- test_sum_result$p.value * num_comparisons
+    adjusted_sum_p_value <- min(adjusted_sum_p_value, 1)
+
+    # Assign stars based on the adjusted p-value
+    sum_stars <- assign_stars(adjusted_sum_p_value)
+    
+    # Determine direction for the sum comparison (higher/lower/equal)
+    sum_direction <- if (observed_sum_proportion > p_sum) {
+        "higher"
+    } else if (observed_sum_proportion < p_sum) {
+        "lower"
+    } else {
+        "equal"
+    }
+
+    # Store the result for the sum comparison
+    sum_result_key <- paste(successes_row, "SUM")
+    results[[sum_result_key]] <- list(
+        test_result = test_sum_result,
+        direction = sum_direction,
+        p_value = test_sum_result$p.value,  # Unadjusted p-value
+        adjusted_p_value = adjusted_sum_p_value,  # Bonferroni-adjusted p-value
+        stars = sum_stars,  # Significance stars
+        proportion = p_sum,  # Proportion for the summed test
+        observed_count = successes_sum,  # Observed sum
+        expected_count = expected_sum  # Expected sum based on p_sum
+    )
+
+    return(results)
+}
+
+
+### PLOT
+library(ggplot2)
+
+library(ggplot2)
+library(dplyr)  # Make sure to include dplyr for p-value adjustment
+
+
+plot_binomial_results_specific <- function(results_count) {
+    # Extract categories directly from the results
+    categories <- names(results_count)
+
+    # Initialize vectors to store the extracted data
+    observed_proportions <- numeric(length(categories))
+    lower_CIs <- numeric(length(categories))
+    upper_CIs <- numeric(length(categories))
+    directions <- character(length(categories))
+    p_values <- numeric(length(categories))
+    expected_proportions <- numeric(length(categories))
+
+    # Loop through each category to extract the data
+    for (i in seq_along(categories)) {
+        category <- categories[i]
+        
+        # Extract values
+        observed_proportions[i] <- results_count[[category]]$test_result$estimate
+        lower_CIs[i] <- results_count[[category]]$test_result$conf.int[1]
+        upper_CIs[i] <- results_count[[category]]$test_result$conf.int[2]
+        directions[i] <- results_count[[category]]$direction
+        p_values[i] <- results_count[[category]]$p_value
+        expected_proportions[i] <- results_count[[category]]$proportion  # Extract expected proportion (p)
+    }
+
+    # Combine the extracted data into a data frame
+    results_df <- data.frame(
+        category = categories,
+        observed_proportion = observed_proportions,
+        lower_CI = lower_CIs,
+        upper_CI = upper_CIs,
+        direction = directions,
+        p_value = p_values,
+        expected_proportion = expected_proportions  # Include expected proportion in the plot data
+    )
+
+    # Add a column to indicate significance based on the p-value
+    results_df$significance <- ifelse(results_df$p_value < 0.001, "***",
+                                       ifelse(results_df$p_value < 0.01, "**",
+                                              ifelse(results_df$p_value < 0.05, "*", "")))
+
+    # Dynamically set the y-position for the stars (right above the CI line)
+    results_df$text_y_position <- results_df$upper_CI + (0.05 * abs(results_df$upper_CI))  # Slightly above the CI
+
+    # Create the plot with significance stars for the current row
+    plot_title <- "Proportion of TEs with Confidence Intervals"
+    
+    retroplot <- ggplot(results_df, aes(x = reorder(category, observed_proportion), y = observed_proportion)) +
+        geom_point(size = 3, aes(color = direction)) +
+        geom_errorbar(aes(ymin = lower_CI, ymax = upper_CI), width = 0.2) +
+        ylim(0, max(results_df$upper_CI, na.rm = TRUE) * 1.2) +  # Adjust ylim to have space for significance stars
+        geom_text(aes(label = significance, y = text_y_position),  # Stars placed just above the upper CI
+                  color = "black", size = 4, na.rm = TRUE) +  # Increase size for better visibility
+        labs(title = plot_title,
+             y = "Observed Proportion of Successes",
+             x = "Category") +
+        theme_minimal() +
+        scale_color_manual(values = c("higher" = "blue", "lower" = "red")) +
+        theme(legend.title = element_blank(), 
+              axis.text.x = element_text(angle = 45, hjust = 1))  # Rotate x-axis labels for readability
+    
+    # Optionally, print the expected proportion in the plot if you want to visualize it
+    # retroplot <- retroplot +
+    #     geom_text(aes(label = sprintf("Expected: %.4f", expected_proportion),
+    #                   y = observed_proportion - 0.05),
+    #               color = "darkgreen", size = 3, hjust = 1, na.rm = TRUE)  # Only plot if y-values are valid
+
+    # Print the plot for the specific comparison
+    print(retroplot)
+}
+
+
+
+
+### Same PLOT but with adjusted p values
+
+
+plot_binomial_results_specific <- function(results_count) {
+    # Extract categories directly from the results
+    categories <- names(results_count)
+
+    # Initialize vectors to store the extracted data
+    observed_proportions <- numeric(length(categories))
+    lower_CIs <- numeric(length(categories))
+    upper_CIs <- numeric(length(categories))
+    directions <- character(length(categories))
+    p_values <- numeric(length(categories))
+    expected_proportions <- numeric(length(categories))
+
+    # Loop through each category to extract the data
+    for (i in seq_along(categories)) {
+        category <- categories[i]
+        
+        # Extract values
+        observed_proportions[i] <- results_count[[category]]$test_result$estimate
+        lower_CIs[i] <- results_count[[category]]$test_result$conf.int[1]
+        upper_CIs[i] <- results_count[[category]]$test_result$conf.int[2]
+        directions[i] <- results_count[[category]]$direction
+        p_values[i] <- results_count[[category]]$p_value
+        expected_proportions[i] <- results_count[[category]]$proportion  # Extract expected proportion (p)
+    }
+
+    # Combine the extracted data into a data frame
+    results_df <- data.frame(
+        category = categories,
+        observed_proportion = observed_proportions,
+        lower_CI = lower_CIs,
+        upper_CI = upper_CIs,
+        direction = directions,
+        p_value = p_values,
+        expected_proportion = expected_proportions  # Include expected proportion in the plot data
+    )
+
+    # Adjust p-values for multiple testing using Benjamini-Hochberg
+    results_df$adjusted_p_value <- p.adjust(results_df$p_value, method = "BH")
+
+    # Add a column to indicate significance based on the adjusted p-value
+    results_df$significance <- ifelse(results_df$adjusted_p_value < 0.001, "***",
+                                       ifelse(results_df$adjusted_p_value < 0.01, "**",
+                                              ifelse(results_df$adjusted_p_value < 0.05, "*", "")))
+
+    # Dynamically set the y-position for the stars (right above the CI line)
+    results_df$text_y_position <- results_df$upper_CI + (0.05 * abs(results_df$upper_CI))  # Slightly above the CI
+
+    # Create the plot with significance stars for the current row
+    plot_title <- "Proportion of TEs with Confidence Intervals"
+    
+    retroplot <- ggplot(results_df, aes(x = reorder(category, observed_proportion), y = observed_proportion)) +
+        geom_point(size = 3, aes(color = direction)) +
+        geom_errorbar(aes(ymin = lower_CI, ymax = upper_CI), width = 0.2) +
+        ylim(0, max(results_df$upper_CI, na.rm = TRUE) * 1.2) +  # Adjust ylim to have space for significance stars
+        geom_text(aes(label = significance, y = text_y_position),  # Stars placed just above the upper CI
+                  color = "black", size = 4, na.rm = TRUE) +  # Increase size for better visibility
+        labs(title = plot_title,
+             y = "Observed Proportion of Successes",
+             x = "Category") +
+        theme_minimal() +
+        scale_color_manual(values = c("higher" = "blue", "lower" = "red")) +
+        theme(legend.title = element_blank(), 
+              axis.text.x = element_text(angle = 45, hjust = 1))  # Rotate x-axis labels for readability
+    
+    # # Optionally, print the expected proportion in the plot if you want to visualize it
+    # retroplot <- retroplot +
+    #     geom_text(aes(label = sprintf("Expected: %.4f", expected_proportion),
+    #                   y = observed_proportion - 0.05),
+    #               color = "darkgreen", size = 3, hjust = 1, na.rm = TRUE)  # Only plot if y-values are valid
+
+    # Print the plot for the specific comparison
+    print(retroplot)
+    print(results_df)
+}
+
+
+## Make tables
+
+print_binomial_results <- function(results, significance_level = 0.05) {
+  # Initialize an empty data frame
+  summary_table <- data.frame(
+    TE_Category = character(),
+    Region = character(),
+    P_Value = numeric(),
+    Test_Result = character(),
+    S.E. = numeric(),
+    Proportion = numeric(),
+    Num_Trials = integer(),
+    Observed_Count = integer(),
+    Expected_Count = numeric(),
+    Direction = character(),
+    Significance_Stars = character(),
+    stringsAsFactors = FALSE
+  )
+  
+  for (key in names(results)) {
+    # Extract components for each test
+    result <- results[[key]]
+    test_result <- result$test_result
+    direction <- result$direction
+    observed_count <- test_result$statistic
+    num_trials <- test_result$parameter
+    proportion <- result$proportion
+    p_value <- result$p_value
+    expected_count <- result$expected_count
+    
+    # Calculate standard error
+    se <- sqrt(proportion * (1 - proportion) / num_trials)
+    
+    # Determine if the result is significant
+    test_significance <- ifelse(p_value < significance_level, "Significant", "Not Significant")
+    
+    # Add significance stars
+    significance_stars <- if (p_value < 0.001) {
+      "***"
+    } else if (p_value < 0.01) {
+      "**"
+    } else if (p_value < 0.05) {
+      "*"
+    } else {
+      ""
+    }
+    
+    # Parse TE Category and Region from the key
+    key_parts <- strsplit(key, "Col|SUM")[[1]]
+    region <- key_parts[1]
+    te_category <- ifelse(length(key_parts) > 1, key_parts[2], "SUM")
+    
+    # Append the results to the summary table
+    summary_table <- rbind(summary_table, data.frame(
+      TE_Category = te_category,
+      Region = region,
+      P_Value = p_value,
+      Test_Result = test_significance,
+      S.E. = se,
+      Proportion = proportion,
+      Num_Trials = num_trials,
+      Observed_Count = observed_count,
+      Expected_Count = expected_count,
+      Direction = direction,
+      Significance_Stars = significance_stars,
+      stringsAsFactors = FALSE
+    ))
+  }
+  
+  # Print the table in a neat format
+  print(summary_table, row.names = FALSE)
+  
+  return(summary_table)
+}
+
+## Print specific columns results
+
+print_specific_binomial_results <- function(results) {
+  # Initialize an empty data frame
+  summary_table <- data.frame(
+    TE_Category = character(),
+    P_Value = numeric(),
+    Significance_Stars = character(),
+    S.E. = numeric(),
+    Proportion = numeric(),
+    Num_Trials = integer(),
+    Observed_Count = integer(),
+    Expected_Count = numeric(),
+    Direction = character(),
+    stringsAsFactors = FALSE
+  )
+  
+  # Helper function to assign stars based on raw p-value
+  assign_stars <- function(p_value) {
+    if (p_value < 0.001) {
+      return("***")
+    } else if (p_value < 0.01) {
+      return("**")
+    } else if (p_value < 0.05) {
+      return("*")
+    } else {
+      return("")
+    }
+  }
+
+  for (key in names(results)) {
+    # Extract components for each test
+    result <- results[[key]]
+    test_result <- result$test_result
+    direction <- result$direction
+    observed_count <- result$observed_count
+    num_trials <- test_result$parameter
+    proportion <- result$proportion
+    p_value <- result$p_value  # Using raw p-value here
+    stars <- assign_stars(p_value)  # Assign stars based on raw p-value
+    expected_count <- result$expected_count
+    
+    # Calculate standard error
+    se <- sqrt(proportion * (1 - proportion) / num_trials)
+    
+    # Append the results to the summary table
+    summary_table <- rbind(summary_table, data.frame(
+      TE_Category = key,  # Use key to identify TE category or "SUM"
+      P_Value = p_value,
+      Significance_Stars = stars,
+      S.E. = se,
+      Proportion = proportion,
+      Num_Trials = num_trials,
+      Observed_Count = observed_count,
+      Expected_Count = expected_count,
+      Direction = direction,
+      stringsAsFactors = FALSE
+    ))
+  }
+  
+  # Print the table in a neat format
+  print(summary_table, row.names = FALSE)
+  
+  return(summary_table)
+}
+
+
+```
+
+### Repeat region
+
+The file should look like this (categories might differ):
+
+```{r}
+setwd("~/analyses_Slocus/repeat_analyses")
+lgra_rep_reg <- read.csv("Lgra_repeat_comprison_bp.csv", row.names = 1, header = T)
+lper_rep_reg <- read.csv("Lper_repeat_comprison_bp.csv", row.names = 1, header = T)
+# Subtract the numbers of the S-locus from the total
+lgra_rep_reg[1,] <- lgra_rep_reg[1,]-lgra_rep_reg[2,]
+lper_rep_reg[1,] <- lper_rep_reg[1,]-lper_rep_reg[2,]
+print(lgra_rep_reg)
+print(lper_rep_reg)
+```
+
+Then I do some statistics to see if the numbers differ for each category. I will do a binomial test per category. Check if total length differs first.
+
+#### Lgrandiflorum
+
+```{r}
+# The S locus for L grandiflorum comprises the following proportion of the genome:
+segment_lengths_lgra <- c(
+    lgra_total_length <- 816424082, 
+    lgra_slocus_length <- 1171019,
+    lgra_contig23_length <- 51118895
+)
+names(segment_lengths_lgra) <- rownames(Lgra_len_df)
+
+# lgra_total_length <- 816424082 - 1171019
+# lgra_slocus_length <- 1171019
+# lgra_slocus_ratio <- lgra_slocus_length/lgra_total_length
+# print(lgra_slocus_ratio) # It's quite small but makes sense. This is my p in binomial test
+# p <- lgra_slocus_ratio # the expected proportion
+
+
+results_len_lgra <- binomial_test_each_column(Lgra_len_df, segment_lengths_lgra) # Takes a while
+
+results_len_specific_lgra  <- binomial_test_specific_rows(Lgra_len_df, "S_locus", "Contig_23", segment_lengths_lgra, total_length = segment_lengths_lgra["Contig_23"])
+
+
+```
+
+##### And plot them
+
+```{r}
+
+plot_binomial_results_per_row(results_len_lgra)
+
+plot_binomial_results_specific(results_len_specific_lgra)
+
+
+```
+
+#### Lperenne
+
+```{r}
+# The S locus for L perenne comprises the following proportion of the genome:
+lper_total_length <- 738931898
+lper_slocus_length <- 3911454
+lper_contig2_length <- 26371176
+lper_contig9_length <- 3797226
+lper_contig26_length <- 4442684
+lper_contig47_length <- 2584620
+
+segment_lengths_lper <- c(
+    lper_total_length = 738931898, 
+    lper_slocus_length = 3911454, 
+    lper_contig2_length = 26371176, 
+    lper_contig9_length = 3797226, 
+    lper_contig26_length = 4442684, 
+    lper_contig47_length = 2584620
+)
+names(segment_lengths_lper) <- rownames(Lper_len_df)
+
+
+lper_total_length_2 <- 738931898 - lper_slocus_length
+lper_slocus_ratio <- lper_slocus_length/lper_total_length
+print(lper_slocus_ratio) # It's quite small but makes sense. This is my p in binomial test
+p <- lper_slocus_ratio # expected proportion
+
+
+results_len_lper <- binomial_test_each_column(Lper_len_df, segment_lengths_lper) # Takes a while with lengths
+
+
+
+results_count_specific_lper  <- binomial_test_specific_rows(Lper_len_df, "S_locus", "Contig_2", segment_lengths_lper, total_length = lper_contig2_length)
+
+# View results
+for (col in names(results_count_specific_lper)) {
+    cat("Results for", col, ":\n")
+    cat("Direction:", results_count_specific_lper[[col]]$direction, "\n")
+    cat("p-value:", results_count_specific_lper[[col]]$p_value, "\n")
+    cat("Expected Proportion (p):", results_count_specific_lper[[col]]$proportion, "\n")
+    cat("Observed Count:", results_count_specific_lper[[col]]$observed_count, "\n")
+    cat("Expected Count:", results_count_specific_lper[[col]]$expected_count, "\n")
+    cat("Confidence Interval:", results_count_specific_lper[[col]]$test_result$conf.int, "\n\n")
+}
+
+```
+
+##### And plot them
+
+```{r}
+plot_binomial_results_per_row(results_len_lper)
+
+plot_binomial_results_specific(results_count_specific_lper)
+```
+
+#### Ltenue
+
+```{r}
+# The S locus for L tenue comprises the following proportion of the genome:
+segment_lengths_lten <- c(
+    lten_total_length <- 692025658, 
+    lten_slocus_length <- 261049,
+    lten_LG10_length <- 43457242
+)
+names(segment_lengths_lten) <- rownames(lten_len_df)
+
+results_len_lten <- binomial_test_each_column(lten_len_df, segment_lengths_lten) # Takes a while
+
+results_len_specific_lten  <- binomial_test_specific_rows(lten_len_df, "S_locus", "LG10", segment_lengths_lten, total_length = segment_lengths_lten["LG10"])
+
+```
+
+##### And plot them
+
+```{r}
+plot_binomial_results_per_row(results_len_lten)
+
+plot_binomial_results_specific(results_len_specific_lten)
+```
+
+### Repeat counts
+
+Similarly.
+
+The file should look like this
+
+```{r}
+setwd("~/analyses_Slocus/repeat_analyses")
+lgra_rep_count <- read.csv("Lgra_repeat_comprison.csv", row.names = 1, header = T)
+lper_rep_count <- read.csv("Lper_repeat_comprison.csv", row.names = 1, header = T)
+# Subtract the numbers of the S-locus from the total
+lgra_rep_count[1,] <- lgra_rep_count[1,]-lgra_rep_count[2,]
+lper_rep_count[1,] <- lper_rep_count[1,]-lper_rep_count[2,]
+print(lgra_rep_count)
+print(lper_rep_count)
+```
+
+Then I do some statistics to see if the numbers differ for each category. I will do a binomial test per category
+
+#### Lgrandiflorum
+
+```{r}
+# The S locus for L grandiflorum comprises the following proportion of the genome:
+
+segment_lengths_lgra <- c(
+    lgra_total_length <- 816424082, 
+    lgra_slocus_length <- 1171019,
+    lgra_contig23_length <- 51118895
+)
+names(segment_lengths_lgra) <- rownames(Lgra_len_df)
+
+lgra_total_length_2 <- 816424082 - 1171019
+lgra_slocus_length <- 1171019
+lgra_slocus_ratio <- lgra_slocus_length/lgra_total_length
+print(lgra_slocus_ratio) # It's quite small but makes sense. This is my p in binomial test
+p <- lgra_slocus_ratio
+
+results_count_lgra <- binomial_test_each_column(Lgra_count_df, segment_lengths_lgra)
+
+# view and save results
+Lgra_count_formatted_results <- print_binomial_results(results_count_lgra)
+# write.table(Lgra_count_formatted_results, "Lgra_repeats_indel_and_contig_vs_total.txt", sep = "\t", row.names = FALSE, quote = FALSE)
+
+# View results
+for (col in names(results_count_lgra)) {
+    cat("Results for", col, ":\n")
+    cat("Direction:", results_count_lgra[[col]]$direction, "\n")
+    cat("p-value:", results_count_lgra[[col]]$p_value, "\n")
+    cat("Expected Proportion (p):", results_count_lgra[[col]]$proportion, "\n")
+    cat("Observed Count:", results_count_lgra[[col]]$observed_count, "\n")
+    cat("Expected Count:", results_count_lgra[[col]]$expected_count, "\n")
+    cat("Confidence Interval:", results_count_lgra[[col]]$test_result$conf.int, "\n\n")
+}
+
+# Perform the binomial test for the specific rows
+# successes_row_index <- 2  # Indel (Successes)
+# trials_row_index <- 3     # Contig2 (Trials)
+lgra_c23_length <- 51118895
+p_indel_c23 <- lgra_slocus_length/lgra_c23_length
+names(segment_lengths_lgra) <- rownames(Lgra_count_df)
+results_count_specific_lgra  <- binomial_test_specific_rows(Lgra_count_df, "S_locus", "Contig_23", segment_lengths = segment_lengths_lgra, total_length = segment_lengths_lgra["Contig_23"])
+
+# view and save results
+Lgra_count_formatted_specific_results <- print_specific_binomial_results(results_count_specific_lgra)
+# write.table(Lgra_count_formatted_specific_results, "Lgra_repeats_indel_vs_contig.txt", sep = "\t", row.names = FALSE, quote = FALSE)
+
+# View results
+for (col in names(results_count_specific_lgra)) {
+    cat("Results for", col, ":\n")
+    cat("Direction:", results_count_specific_lgra[[col]]$direction, "\n")
+    cat("p-value:", results_count_specific_lgra[[col]]$p_value, "\n")
+    cat("Expected Proportion (p):", results_count_specific_lgra[[col]]$proportion, "\n")
+    cat("Observed Count:", results_count_specific_lgra[[col]]$observed_count, "\n")
+    cat("Expected Count:", results_count_specific_lgra[[col]]$expected_count, "\n")
+    cat("Confidence Interval:", results_count_specific_lgra[[col]]$test_result$conf.int, "\n\n")
+}
+
+
+```
+
+##### And plot them
+
+```{r}
+
+plot_binomial_results_per_row(results_count_lgra)
+
+plot_binomial_results_specific(results_count_specific_lgra)
+
+
+```
+
+#### Lperenne
+
+```{r}
+# The S locus for L perenne comprises the following proportion of the genome:
+lper_total_length <- 738931898
+lper_slocus_length <- 3911454
+lper_contig2_length <- 26371176
+lper_contig9_length <- 3797226
+lper_contig26_length <- 4442684
+lper_contig47_length <- 2584620
+
+segment_lengths_lper <- c(
+    lper_total_length = 738931898, 
+    lper_slocus_length = 3911454, 
+    lper_contig2_length = 26371176, 
+    lper_contig9_length = 3797226, 
+    lper_contig26_length = 4442684, 
+    lper_contig47_length = 2584620
+)
+names(segment_lengths_lper) <- rownames(Lper_count_df)
+
+
+lper_total_length_2 <- 738931898 - lper_slocus_length
+lper_slocus_ratio <- lper_slocus_length/lper_total_length
+print(lper_slocus_ratio) # It's quite small but makes sense. This is my p in binomial test
+p <- lper_slocus_ratio # expected proportion
+
+
+results_count_lper <- binomial_test_each_column(Lper_count_df, segment_lengths_lper)
+
+# view and save results
+Lper_count_formatted_results <- print_binomial_results(results_count_lper)
+# write.table(Lper_count_formatted_results, "Lper_repeats_indel_and_contig_vs_total.txt", sep = "\t", row.names = FALSE, quote = FALSE)
+
+# Print the results
+for (key in names(results_count_lper)) {
+    cat("Result for", key, ":\n")
+    cat("Direction:", results_count_lper[[key]]$direction, "\n")
+    cat("p-value:", results_count_lper[[key]]$p_value, "\n")
+    cat("Proportion (p):", results_count_lper[[key]]$proportion, "\n")
+    cat("Expected Count:", results_count_lper[[key]]$expected_count, "\n")
+    cat("Observed Count:", results_count_lper[[key]]$test_result$statistic, "\n")
+    cat("Confidence Interval:", results_count_lper[[key]]$test_result$conf.int, "\n\n")
+}
+
+# Perform the binomial test for the specific rows
+successes_row_index <- 2  # Indel (Successes)
+trials_row_index <- 3     # Contig2 (Trials)
+lper_c2_length <- 26371176
+p_indel_c2 <- lper_slocus_length/lper_c2_length
+
+results_count_specific_lper  <- binomial_test_specific_rows(Lper_count_df, "S_locus", "Contig_2", segment_lengths_lper, total_length = lper_contig2_length)
+
+# view and save results
+Lper_count_formatted_specific_results <- print_specific_binomial_results(results_count_specific_lper)
+# write.table(Lper_count_formatted_specific_results, "Lper_repeats_indel_vs_contig.txt", sep = "\t", row.names = FALSE, quote = FALSE)
+
+# View results
+for (col in names(results_count_specific_lper)) {
+    cat("Results for", col, ":\n")
+    cat("Direction:", results_count_specific_lper[[col]]$direction, "\n")
+    cat("p-value:", results_count_specific_lper[[col]]$p_value, "\n")
+    cat("Expected Proportion (p):", results_count_specific_lper[[col]]$proportion, "\n")
+    cat("Observed Count:", results_count_specific_lper[[col]]$observed_count, "\n")
+    cat("Expected Count:", results_count_specific_lper[[col]]$expected_count, "\n")
+    cat("Confidence Interval:", results_count_specific_lper[[col]]$test_result$conf.int, "\n\n")
+}
+
+
+
+```
+
+##### And plot them
+
+```{r}
+
+plot_binomial_results_per_row(results_count_lper)
+
+
+
+plot_binomial_results_specific(results_count_specific_lper) # The stars are adjusted p-values
+
+
+# test_sum_count <- binom.test(sum(Lper_count_df[2,]), sum(Lper_count_df[1,]), p=p, alternative = "two.sided", conf.level = 0.95)
+
+
+# results_count[["SUM"]] <- list(test_sum_count, direction = "higher", p_value = test_sum_count$p.value) # OBS! higher is hard coded
+# print(results_count)
+
+# # Create a results data frame with TE as row names
+# results_df <- do.call(rbind, lapply(names(results_count_specific), function(col) {
+#     res <- results_count_specific[[col]]
+#     data.frame(
+#         Direction = res$direction,
+#         P_Value = res$p_value,
+#         Expected_Proportion = res$proportion,
+#         Observed_Count = res$observed_count,
+#         Expected_Count = res$expected_count,
+#         Confidence_Interval_Lower = res$test_result$conf.int[1],
+#         Confidence_Interval_Upper = res$test_result$conf.int[2],
+#         stringsAsFactors = FALSE
+#     )
+# }))
+# 
+# # Set TE names as row names
+# rownames(results_df) <- names(results_count_specific)
+# results_df$Adjusted_P_Value <- p.adjust(results_df$P_Value, method = "BH")
+# # Print the results data frame
+# print(results_df)
+
+```
+
+### Ltenue
+
+```{r}
+# The S locus for L tenue comprises the following proportion of the genome:
+segment_lengths_lten <- c(
+    lten_total_length <- 692025658, 
+    lten_slocus_length <- 261049,
+    lten_LG10_length <- 43457242
+)
+names(segment_lengths_lten) <- rownames(lten_len_df)
+
+results_count_lten <- binomial_test_each_column(lten_count_df, segment_lengths_lten)
+
+# view and save results
+Lten_count_formatted_results <- print_binomial_results(results_count_lten)
+write.table(Lten_count_formatted_results, "Lten_repeats_indel_and_contig_vs_total.txt", sep = "\t", row.names = FALSE, quote = FALSE)
+
+# View results
+for (col in names(results_count_lten)) {
+    cat("Results for", col, ":\n")
+    cat("Direction:", results_count_lten[[col]]$direction, "\n")
+    cat("p-value:", results_count_lten[[col]]$p_value, "\n")
+    cat("adjusted p-value:", results_count_lten[[col]]$adjusted_p_value, "\n")
+    cat("Expected Proportion (p):", results_count_lten[[col]]$proportion, "\n")
+    cat("Observed Count:", results_count_lten[[col]]$observed_count, "\n")
+    cat("Expected Count:", results_count_lten[[col]]$expected_count, "\n")
+    cat("Confidence Interval:", results_count_lten[[col]]$test_result$conf.int, "\n\n")
+}
+
+results_count_specific_lten  <- binomial_test_specific_rows(lten_count_df, "S_locus", "LG10", segment_lengths = segment_lengths_lten, total_length = segment_lengths_lten["LG10"])
+
+# view and save results
+Lten_count_formatted_specific_results <- print_specific_binomial_results(results_count_specific_lten)
+write.table(Lten_count_formatted_specific_results, "Lten_repeats_indel_vs_contig.txt", sep = "\t", row.names = FALSE, quote = FALSE)
+
+
+# View results
+for (col in names(results_count_specific_lten)) {
+    cat("Results for", col, ":\n")
+    cat("Direction:", results_count_specific_lten[[col]]$direction, "\n")
+    cat("p-value:", results_count_specific_lten[[col]]$p_value, "\n")
+    cat("adjusted p-value:", results_count_specific_lten[[col]]$adjusted_p_value, "\n")
+    cat("Expected Proportion (p):", results_count_specific_lten[[col]]$proportion, "\n")
+    cat("Observed Count:", results_count_specific_lten[[col]]$observed_count, "\n")
+    cat("Expected Count:", results_count_specific_lten[[col]]$expected_count, "\n")
+    cat("Confidence Interval:", results_count_specific_lten[[col]]$test_result$conf.int, "\n\n")
+}
+```
+
+##### And plot them
+
+```{r}
+
+plot_binomial_results_per_row(results_count_lten)
+
+plot_binomial_results_specific(results_count_specific_lten)
+
+
+```
+
+### Plot the percentages
+
+Here I'll plot the percentages in each category for both species. Their S-locus and generally.
+
+```{r}
+library(plyr)
+library(tidyverse)
+library(ggplot2)
+library(ggmosaic)
+percentages <- rbind.fill((lper_rep_reg[1,]/lper_rep_reg[1,1]), (lgra_rep_reg[1,]/lgra_rep_reg[1,1]))
+row.names(percentages) <- c("perenne","grandiflorum")
+
+
+percentages$`Other.Mirage_P_element_Transib.` <- replace_na(percentages$`Other.Mirage_P_element_Transib.`, 0) # Do that to translate the NA to 0
+
+percentages <- percentages %>% 
+    rownames_to_column(var = "Species")
+
+percentages_long <- percentages %>%
+    pivot_longer(cols = -Species, names_to = "TE_Category", values_to = "Percentage")
+
+# Define a custom color palette. Fix it to look better
+custom_colors <- c(
+  "red", "blue", "green", "purple", "orange", "pink", "yellow", "brown", "cyan", "gray", 
+  "magenta", "limegreen", "darkred", "gold", "darkblue", "lightgreen", "violet", "navy", "darkorange", "turquoise"
+)
+
+# Create the mosaic plot with the custom color palette
+ggplot(percentages_long) +
+  geom_mosaic(aes(weight = Percentage, x = product(Species), fill = TE_Category)) +
+  labs(x = "Species", y = "Proportion of TE Content", fill = "TE Category") +
+  scale_fill_manual(values = custom_colors) +  # Use the custom color palette
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),  # Rotate x-axis labels
+        plot.title = element_text(hjust = 0.5)) +
+  ggtitle("Comparison of TE Content Between Species")
+```
+
+## Gene content
+
+I will try to do the same but with genes.
+
+### Get gene stats
+
+#### Lgra
+
+```{r}
+library(Rgff)
+library(tidyverse)
+setwd("~/analyses_Slocus/annotation/manual_curation/L_grandiflorum/curated_gff")
+
+gff <- "/Users/capsella/analyses_Slocus/annotation/manual_curation/L_grandiflorum/curated_gff/rc3_functional_curated_longest.sorted.gff"
+fai_file <- "~/analyses_Slocus/assemblies/Linum_grandiflorum_hap1_noMit_noPlast_rm.fasta.fai"
+coi <- "h1tg000023l"
+
+
+fai <- read.table(fai_file, header = FALSE, stringsAsFactors = FALSE)
+
+# Get chrom lengths from fai
+chrom_lengths_df <- data.frame(Chr=fai$V1, Length = as.numeric(fai$V2))
+chr_length_q4 <- quantile(chrom_lengths_df$Length)[4] #53kb for L.grandiflorum hap1
+tot_assembly_length <- sum(chrom_lengths_df$Length)
+
+
+#Check gff for errors
+check_gff(gff)
+# And sort if needed
+gff_sorted <- sort_gff(gff_path)
+check_gff(gff_sorted)
+# mygff <- read.table("rc3_functional_curated_longest.sorted.gff",sep="\t",header=FALSE)
+
+# Get stats
+gff_total_stats <- gff_stats(gff)
+gene_stats <- gff_total_stats[gff_total_stats$FeatureType=="gene",]
+gene_sum <- gene_stats$n
+# You can get them by chromosome
+gff_stats_chr <- gff_stats_by_chr(gff)
+
+# Add chromosome length info
+gff_stats_chr <- merge(gff_stats_chr, chrom_lengths_df, by = "Chr")
+gff_stats_genes_q4 <- gff_stats_chr %>% filter(Length >= chr_length_q4 & FeatureType=="gene") %>% mutate(gene_density_per_MB=n*1000000/Length)
+coi_stats <- gff_stats_genes_q4[gff_stats_genes_q4$Chr==coi,]
+expected_genes_coi <- (coi_stats$Length / tot_assembly_length) * gene_sum
+observed_genes_coi <- coi_stats$n
+binom_test_result <- binom.test(observed_genes_coi, gene_sum, p = coi_stats$Length / tot_assembly_length) # higher no of genes for Lgra in contig 23 vs total
+
+# For the indel
+indel_start = 11244948 # -10000 # real start minus 10kb to be sure
+indel_end = 12417818 + 3000 # + 10000 real end plus 10kb to be sure or + 3000 to include 4CLL6
+indel_gff <- mygff[mygff$V1==coi & mygff$V4 >= indel_start & mygff$V5 <= indel_end,]
+indel_n_genes <- nrow(indel_gff[indel_gff$V3=="gene",])
+indel_expected <- ((indel_end - indel_start) / tot_assembly_length) * gene_sum
+binom_indel_vs_total <- binom.test(indel_n_genes, gene_sum, p = (indel_end - indel_start) / tot_assembly_length) # lower no of genes for Lgra in indel vs total
+binom_indel_vs_coi <- binom.test(indel_n_genes, observed_genes_coi, p = (indel_end - indel_start)/coi_stats$Length) # lower no of genes for Lgra indel vs c23
+```
+
+#### Lper
+
+```{r}
+library(Rgff)
+library(tidyverse)
+
+setwd("~/analyses_Slocus/annotation/manual_curation/L_perenne/curated_gff")
+gff <- "/Users/capsella/analyses_Slocus/annotation/manual_curation/L_perenne/curated_gff/rc3_functional_curated_longest_agat.sorted.gff"
+fai_file <- "~/analyses_Slocus/assemblies/Linum_perenne_hap1_noMit_noPlast_rm_nomoth.fasta.fai"
+coi <- "h1tg000002l"
+
+
+fai <- read.table(fai_file, header = FALSE, stringsAsFactors = FALSE)
+
+# Get chrom lengths from fai
+chrom_lengths_df <- data.frame(Chr=fai$V1, Length = as.numeric(fai$V2))
+chr_length_q4 <- quantile(chrom_lengths_df$Length)[4] #53kb for L.grandiflorum hap1, 82kb for Lperenne hap1
+tot_assembly_length <- sum(chrom_lengths_df$Length)
+
+
+#Check gff for errors
+check_gff(gff)
+# And sort if needed
+gff_sorted <- sort_gff(gff)
+check_gff(gff_sorted)
+mygff <- read.table("rc3_functional_curated_longest_agat.sorted.gff",sep="\t",header=FALSE)
+
+# Get stats
+gff_total_stats <- gff_stats(gff_sorted)
+gene_stats <- gff_total_stats[gff_total_stats$FeatureType=="gene",]
+gene_sum <- gene_stats$n
+# You can get them by chromosome
+gff_stats <- gff_stats_by_chr(gff)
+
+# Add chromosome length info
+gff_stats <- merge(gff_stats, chrom_lengths_df, by = "Chr")
+gff_stats_genes_q4 <- gff_stats %>% filter(Length >= chr_length_q4 & FeatureType=="gene") %>% mutate(gene_density_per_MB=n*1000000/Length)
+coi_stats <- gff_stats_genes_q4[gff_stats_genes_q4$Chr==coi,]
+expected_genes_coi <- (coi_stats$Length / tot_assembly_length) * gene_sum
+observed_genes_coi <- coi_stats$n
+binom_test_result <- binom.test(observed_genes_coi, gene_sum, p = coi_stats$Length / tot_assembly_length) # higher amount in c23 in Lgra compared to total, lower in Lper
+
+# For the indel
+indel_start = 1071027 -30000 # real start minus 30kb to be sure
+indel_end = 4887446 + 30000 # real end plus 30kb to be sure
+indel_gff <- mygff[mygff$V1==coi & mygff$V4 >= indel_start & mygff$V5 <= indel_end,]
+indel_n_genes <- nrow(indel_gff[indel_gff$V3=="gene",])
+indel_expected <- ((indel_end - indel_start) / tot_assembly_length) * gene_sum
+binom_indel_vs_total <- binom.test(indel_n_genes, gene_sum, p = indel_expected / gene_sum) # lower no of genes for Lgra and Lper in indel vs total
+print(binom_indel_vs_total$p.value, 30)
+binom_indel_vs_coi <- binom.test(indel_n_genes, observed_genes_coi, p = (indel_end - indel_start)/coi_stats$Length) # lower no of genes for Lgra indel vs c23 and Lper indel vs c2
+print(binom_indel_vs_coi$p.value)
+
+```
+
+#### Lten
+
+```{r}
+library(Rgff)
+library(tidyverse)
+
+setwd("~/analyses_Slocus/annotation/")
+gff <- "/Users/capsella/analyses_Slocus/annotation/Ltenue_v1_genes.gff"
+# fai_file <- "~/analyses_Slocus/assemblies/Linum_perenne_hap1_noMit_noPlast_rm_nomoth.fasta.fai"
+coi <- "LG10"
+
+#Check gff for errors
+check_gff(gff)
+# And sort if needed
+gff_sorted <- sort_gff(gff)
+check_gff(gff_sorted)
+mygff <- read.table("/Users/capsella/analyses_Slocus/annotation/Ltenue_v1_genes.sorted_LGonly.gff",sep="\t",header=FALSE)
+
+# For the indel
+indel_start = 38425470
+indel_end = 38686519
+indel_gff <- mygff[mygff$V1==coi & mygff$V4 >= indel_start & mygff$V5 <= indel_end,]
+indel_n_genes <- nrow(indel_gff[indel_gff$V3=="gene",])
+
+
+```

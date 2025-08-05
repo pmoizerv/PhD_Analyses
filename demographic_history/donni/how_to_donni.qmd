@@ -1,0 +1,101 @@
+---
+title: "how_to_dadi_donni"
+author: "Panagiotis Zervakis"
+format:
+  html:
+    toc: true
+    toc-title: Contents
+    code-fold: true
+editor: visual
+---
+
+# dadi-donni
+
+Here I will describe how to train custom models and then apply them to donni. In the dir, I have the trained models for the 100000/20000 train test set
+
+## Simulations
+
+First, we need to generate some simulations based on the demographic model of our choice. This is in dadi-style. Look at the file "portik_models_2d.py". I have modified the no_mig to include inbreeding sample sizes are sampled haplotypes (chromosomes). If I want to speed up, I need to rescale down all SFSs.
+
+This is under this installation: `conda activate donni_2025`\
+Or, on dardel: `conda activate donni`
+
+Btw, you need to add the custom models in your installation. For me it was here `vim .../nobackup/conda_tools/donni/lib/python3.11/site-packages/donni/custom_models.py`
+Also, you might have to try everything a few times untile the model is good. Look at the produced plots and judge accordingly
+
+-   To generate training & test data, do the following. I tried different numbers, more samples is usually better but building a good model depends a lot on luck: `n_train_samples=100000; n_test_samples=20000; for i in 10 20 30 40 50; do for j in bottlegrowth_inbreeding two_epoch_inbreeding; do if [ "$j" == "two_epoch_inbreeding" ]; then alt_name="twoepochF"; else alt_name="bottlegrowthF"; fi;  donni generate_data --model ${j} --model_file custom_models.py --n_samples ${n_train_samples} --seed 10 --sample_sizes ${i} --outfile data_${alt_name}/train_n${i}_${n_train_samples} --n_cpu 256 --grids 220 200 180 && donni generate_data --model ${j} --model_file custom_models.py --n_samples ${n_test_samples} --seed 101 --sample_sizes ${i} --theta 1000 --outfile data_${alt_name}/test_n${i}_${n_test_samples}_theta_1000 --n_cpu 256 --grids 220 200 180 ; done; done`
+
+## Training
+
+Then we need to train a model with the data we generated
+
+-   `for i in 10 20 30 40 50; do for j in twoepochF bottlegrowthF; do donni train --data_file data_${j}/train_n${i}_10000 --mlpr_dir tuned_models_10000_${i}_${j} --tune; done; done`
+
+## Validation
+
+And finally validate them
+
+-   `for i in 10 20 30 40 50; do for j in twoepochF bottlegrowthF; do if [ "$j" == "twoepochF" ]; then c_model="two_epoch_inbreeding"; else c_model="bottlegrowth_inbreeding"; fi; donni validate --model ${c_model} --model_file custom_models.py --mlpr_dir tuned_models_10000_${i}_${j} --test_dict data_${j}/test_n${i}_1000_theta_1000 --results_dir validation/plots_${j} --plot_prefix n${i}_1000; done; done`
+
+## Infer
+
+And now the fun starts finally. We can infer our favo demographic model (hopefully)! I think I have to choose the right amount of samples
+
+### Example for 2D. Ended up not using donni for 2D because of resources and time constraints.
+-   `donni infer --input_fs AA-pott-SE-AA-Riastan.sfs --model no_mig_size --cis 80 90 95 99 --output_prefix germany_norway/germany_norway_portik_nomigsize --model_file portik_models_2d.py --mlpr_dir tuned_models_rias_ger/ --export_dadi_cli germany_norway/germany_norway`
+
+### For 1D That's what I did (downsample on the immediately lower number of trained models):
+
+```         
+for i in pop1-18.sfs pop2-18.sfs; do
+nsample=10
+base=$(basename ${i} .sfs)
+for j in two_epoch_inbreeding bottlegrowth_inbreeding; do
+if [ "$j" == "two_epoch_inbreeding" ]; then alt_name="twoepochF"; else alt_name="bottlegrowthF"; fi; 
+donni infer --input_fs ${i} --model ${j} --cis 80 90 95 99 --output_prefix ${base}/${base}_${j} --mlpr_dir ../tuned_models_100000_${nsample}_${alt_name} --export_dadi_cli ${base}/${base}_${j}_cli
+done
+for k in three_epoch_inbreeding; do
+donni infer --input_fs ${i} --model ${k} --cis 80 90 95 99 --output_prefix ${base}/${base}_${k} --export_dadi_cli ${base}/${base}_${k}_cli
+done
+done
+
+for i in pop3-28.sfs pop4-28.sfs pop5-28.sfs pop6-26.sfs; do
+nsample=20
+base=$(basename ${i} .sfs)
+for j in two_epoch_inbreeding bottlegrowth_inbreeding; do
+if [ "$j" == "two_epoch_inbreeding" ]; then alt_name="twoepochF"; else alt_name="bottlegrowthF"; fi; 
+donni infer --input_fs ${i} --model ${j} --cis 80 90 95 99 --output_prefix ${base}/${base}_${j} --mlpr_dir ../tuned_models_100000_${nsample}_${alt_name} --export_dadi_cli ${base}/${base}_${j}_cli
+done
+for k in three_epoch_inbreeding; do
+donni infer --input_fs ${i} --model ${k} --cis 80 90 95 99 --output_prefix ${base}/${base}_${k} --export_dadi_cli ${base}/${base}_${k}_cli
+done
+done
+
+for i in pop7-32.sfs pop8-38.sfs pop9-36.sfs pop10-34.sfs pop11-32.sfs; do
+nsample=30
+base=$(basename ${i} .sfs)
+for j in two_epoch_inbreeding bottlegrowth_inbreeding; do
+if [ "$j" == "two_epoch_inbreeding" ]; then alt_name="twoepochF"; else alt_name="bottlegrowthF"; fi; 
+donni infer --input_fs ${i} --model ${j} --cis 80 90 95 99 --output_prefix ${base}/${base}_${j} --mlpr_dir ../tuned_models_100000_${nsample}_${alt_name} --export_dadi_cli ${base}/${base}_${j}_cli
+done
+for k in three_epoch_inbreeding; do
+donni infer --input_fs ${i} --model ${k} --cis 80 90 95 99 --output_prefix ${base}/${base}_${k} --export_dadi_cli ${base}/${base}_${k}_cli
+done
+done
+
+for i in pop12-42.sfs pop13-48.sfs; do
+nsample=40
+base=$(basename ${i} .sfs)
+model_dir=/cfs/klemming/projects/snic/uppstore2019057/nobackup/Aalpina_demography/04_results/analysis_PIZ/dadi_donni
+for j in two_epoch_inbreeding bottlegrowth_inbreeding; do
+if [ "$j" == "two_epoch_inbreeding" ]; then alt_name="twoepochF"; else alt_name="bottlegrowthF"; fi;
+mkdir -p ${base}
+donni infer --input_fs ${i} --model ${j} --cis 80 90 95 99 --output_prefix ${base}/${base}_${j} --mlpr_dir ${model_dir}/tuned_models_100000_${nsample}_${alt_name} --export_dadi_cli ${base}/${base}_${j}_cli
+done
+for k in three_epoch_inbreeding; do
+donni infer --input_fs ${i} --model ${k} --cis 80 90 95 99 --output_prefix ${base}/${base}_${k} --export_dadi_cli ${base}/${base}_${k}_cli
+done
+done
+```
+
+# Btw, you can use the output of donni into dadi-cli. As of June 2025 it didn't support inbreeding so I didn't use it

@@ -5,11 +5,11 @@ library(ggrepel)
 setwd("/your/dir/")
 
 # Read the table with the info
-tabl <- read_table("nofilter_miss0_maf005_2l.model_FRQ.dom.fisher.adjusted")
+tabl <- read_table("nofilter_miss0_maf005.model_FRQ.dom.fisher.adjusted")
 
 # Read the .fai file of your assembly to get coordinates
 
-fai <- read_table("Linum_perenne_hap1_noMit_noPlast_rm_nomoth_folded.fasta.fai", col_names = c("CHR", "SIZE","offset", "bases","bytes"))
+fai <- read_table("my_assembly.fai", col_names = c("CHR", "SIZE","offset", "bases","bytes"))
 # get a proper cumulative sum. The one already present in .fai might not be exactly what you want
 fai$CUMULATIVE <- cumsum(fai$SIZE)
 
@@ -49,7 +49,7 @@ x_range <- range(tabl_with_cumulative$Cumulative_Position)
 x_extension <- diff(x_range) * 0.05  # Extend by 5% on both sides
 
 # Plot
-p <- ggplot(tabl_with_cumulative, aes(x = Cumulative_Position, y = -log10(FDR_BH), color = color)) + 
+pl <- ggplot(tabl_with_cumulative, aes(x = Cumulative_Position, y = -log10(FDR_BH), color = color)) + 
   geom_point() +
   scale_x_continuous(
     breaks = chromosome_midpoints$midpoint,
@@ -81,7 +81,7 @@ p <- ggplot(tabl_with_cumulative, aes(x = Cumulative_Position, y = -log10(FDR_BH
   )
 
 # Display the plot
-print(p)
+print(pl)
 
 
 # For plotting single contigs:
@@ -103,7 +103,7 @@ tabl_with_cumulative <- tabl %>% separate(SNP, into = c("SNP_name", "Position"),
 library(scales)
 
 # Plot with added labels using ggrepel
-p <- ggplot(tabl_with_cumulative, aes(x = Position / 1e6, y = -log10(FDR_BH))) + 
+ps <- ggplot(tabl_with_cumulative, aes(x = Position / 1e6, y = -log10(FDR_BH))) + 
   geom_point() +
   geom_hline(yintercept = -log10(0.05), color = "grey40", linetype = "dashed") +
   scale_x_continuous(n.breaks = 4, limits = c(0, 6), breaks = c(1, 2, 3, 4,5)) + # change if you want to zoom
@@ -130,4 +130,4 @@ p <- ggplot(tabl_with_cumulative, aes(x = Position / 1e6, y = -log10(FDR_BH))) +
   # ) 
 
 # Display the plot
-print(p)
+print(ps)
