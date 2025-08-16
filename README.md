@@ -1,6 +1,6 @@
 # PhD analyses
 
-Some of the analyses I ran over my PhD that ended up being used on my manuscripts and/or published in :\
+Some of the analyses I ran over my PhD that ended up being used on my manuscripts and/or published in :
 
 -   demographic_history contains scripts for running [dadi](https://dadi.readthedocs.io/en/latest/) 1D and 2D models including inbreeding. Includes the trained models for [donni](https://github.com/lntran26/donni)
 
