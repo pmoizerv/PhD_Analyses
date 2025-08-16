@@ -1,0 +1,12 @@
+#!/bin/bash -l
+#SBATCH -A naiss2023-5-68
+#SBATCH -p core -n 8
+#SBATCH -t 48:00:00
+#SBATCH -J NewAnnotateRef
+
+module load bioinfo-tools 
+module load python/2.7.15
+
+python NewAnnotateRef_mod.py -o REF_LA_me_pol_v1_noThrips.fa rc3_functional_Stringtie_transdecoder_longest.gff > rc3_longest_Lten_no_thrips.ann
+python NewAnnotateRef_mod.py -o L_trigynum_v1_maskplastid.fasta Ltri_Rmo_UTR_longest_4g.gtf > Ltri_Rmo_UTR_longest_4g.ann
+

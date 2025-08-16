@@ -1,0 +1,419 @@
+---
+title: "VCF summary statistics"
+author: "Juanita Gutierrez Valencia"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    theme: united
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+# Load libraries
+library("ggplot2")
+library("tidyverse")
+library("Rmisc")
+library("dplyr")
+library("data.table")
+library("ggpubr")
+
+```
+
+##### This script is used to evaluate vcf based on summary statistics following this tutorial: https://speciationgenomics.github.io/filtering_vcfs/
+
+#### 1. Variant based statistics
+##### 1.1 Site quality: the first metric we will look at is the (Phred encoded) site quality. 
+###### This is a measure of how much confidence we have in our variant calls. 
+```{r B, echo=F, eval=T, include = FALSE}
+
+
+
+files_string="lten_ltri_pops.LG1.230.biallelic_snp.inv.filter_no_sib_01.masked_reps_lten.sub_1000000.popgeno_"
+
+lqual=list.files(pattern="lqual")
+
+var_qual= read_delim(lqual, delim = "\t",
+                       col_names = c("chr", "pos", "qual"), skip = 1)
+```
+
+###### **Fig. 1.1.** Dsitribution per-site quality values (Phred score > 30 )
+```{r qual_30, echo=F, eval=T, warning=FALSE}
+
+var_qual_30=subset(var_qual, qual >= 30)
+
+ggplot(var_qual_30, aes(qual)) +
+  geom_histogram(position="identity", alpha=0.4, bins = 30)+
+  theme_classic()+
+  scale_y_continuous(expand = c(0, 0))+
+  xlim(c(30, 6000))
+
+var_qual_30_percent=100*(nrow(var_qual_30)/nrow(var_qual))
+var_qual_30_percent
+
+```
+
+###### **Fig. 1.2.** Dsitribution per-site quality values (Phred score > 20 )
+```{r qual_20, echo=F, eval=T, warning=FALSE}
+
+var_qual_20=subset(var_qual, qual >= 20)
+
+ggplot(var_qual_20, aes(qual)) +
+  geom_histogram(position="identity", alpha=0.4, bins = 30)+
+  theme_classic()+
+  scale_y_continuous(expand = c(0, 0))+
+  xlim(c(30, 6000))
+
+var_qual_20_percent=100*(nrow(var_qual_20)/nrow(var_qual))
+var_qual_20_percent
+
+```
+
+##### 1.2 Variant mean depth
+###### Number of reads that have mapped to this position across all individuals for both alleles, this is, not partitioned between the REF and ALT alleles. 
+
+```{r E, echo=F, eval=T, include = FALSE}
+
+ldepth_mean=list.files(pattern="ldepth.mean")
+
+var_depth=read_delim(ldepth_mean, delim = "\t",
+           col_names = c("chr", "pos", "mean_depth", "var_depth"), skip = 1)
+
+var_depth=subset(var_depth, mean_depth != "NaN")
+
+```
+
+###### **Fig. 3.** Dsitribution per-site mean read depth values
+```{r F, echo=F, eval=T, warning=FALSE}
+
+# ggplot(var_depth, aes(mean_depth)) +
+#   geom_histogram(position="identity", alpha=0.4, bins = 30)+
+#   theme_classic()+
+#   scale_y_continuous(expand = c(0, 0))+
+#   xlim(c(20,70))
+
+var_depth_sub=var_depth[sample(nrow(var_depth), nrow(var_depth)*0.5), ]
+
+ggplot(var_depth_sub, aes(mean_depth)) +
+  geom_histogram(position="identity", alpha=0.4, bins = 30)+
+  theme_classic()+
+  scale_y_continuous(expand = c(0, 0))+
+  xlim(c(5,70))
+
+```
+
+```{r G, echo=T, eval=T, warning=FALSE}
+# Summarize per site mean depth
+summary(var_depth$mean_depth)
+
+# CI 95% for the per site mean depth
+CI(var_depth$mean_depth, 0.95)
+
+```
+
+##### 1.3 Site missingness
+###### Proportion of missingness at each site: how many individuals lack a genotype at a called site? 
+
+```{r I, echo=F, eval=T, include = FALSE}
+
+lmiss=list.files(pattern="lmiss")
+
+var_miss=read_delim(lmiss, delim = "\t",
+                       col_names = c("chr", "pos", "nchr", "nfiltered", "nmiss", "fmiss"), skip = 1)
+
+#var_depth=subset(var_depth, mean_depth != "NaN")
+
+```
+
+###### **Fig. 4.** Dsitribution of per-site missingness 
+```{r J, echo=F, eval=T, warning=FALSE}
+
+ggplot(var_miss, aes(fmiss)) +
+  geom_histogram(position="identity", alpha=0.4, bins = 30)+
+  theme_classic()+
+  scale_y_continuous(expand = c(0, 0))
+
+```
+
+
+```{r K, echo=T, eval=T, warning=FALSE}
+# Summarize per site mean depth
+summary(var_miss$fmiss)
+
+# CI 95% for the per site mean depth
+CI(var_miss$fmiss, 0.95)
+
+```
+
+##### 1.4 Minor allele frequency
+###### The distribution of allele frequencies will help inform our minor-allele frequency (MAF) thresholds
+
+```{r L, echo=F, eval=T, include = FALSE}
+
+frq=list.files(pattern="frq.mod")
+
+var_freq=read_delim(frq, delim = "\t",
+                     col_names = c("chr", "pos", "nalleles", "nchr", "a1"))
+
+# estimate a2 using values in a1
+var_freq$a2=1-var_freq$a1
+
+# Keep only biallelic SNPs
+var_freq=subset(var_freq, a2 != 0)
+
+# find minor allele frequency
+var_freq$maf=var_freq %>% select(a1, a2) %>% apply(1, function(z) min(z))
+
+```
+
+###### **Fig. 5.** Dsitribution of minor allele frequency
+```{r M, echo=F, eval=T, warning=FALSE}
+
+ggplot(var_freq, aes(maf)) +
+  geom_histogram(position="identity", alpha=0.4, bins = 30)+
+  theme_classic()+
+  scale_y_continuous(expand = c(0, 0))
+
+```
+
+```{r N, echo=T, eval=T, warning=FALSE}
+# Summarize per site mean depth
+summary(var_freq$maf)
+
+# CI 95% for the per site mean depth
+CI(var_freq$maf, 0.95)
+
+```
+
+#### 2. Individual based statistics
+##### 2.1 Mean depth per individual: look at the distribution of mean depth among individuals. 
+
+```{r O, echo=F, eval=T, include = FALSE}
+
+idepth=list.files(pattern="idepth")
+
+ind_depth=read_delim(idepth, delim = "\t",
+                        col_names = c("ind", "nsites", "depth"), skip = 1)
+
+```
+
+
+###### **Fig. 6.** Dsitribution of mean depth per individual
+
+```{r P, echo=F, eval=T, warning=FALSE}
+
+ggplot(ind_depth, aes(depth)) +
+  geom_histogram(position="identity", alpha=0.4, bins = 30, fill="darkred")+
+  theme_classic()+
+  scale_y_continuous(expand = c(0, 0))
+
+```
+
+```{r Q, echo=T, eval=T, warning=FALSE}
+
+print.data.frame(ind_depth, right=T)
+
+summary(ind_depth$depth)
+
+```
+
+##### 2.2 Proportion of missing data per individual
+
+```{r R, echo=F, eval=T, include = FALSE}
+
+imiss=list.files(pattern="imiss")
+
+ind_miss=read_delim(imiss, delim = "\t",
+                        col_names = c("ind", "ndata", "nfiltered", "nmiss", "fmiss"), skip = 1)
+
+```
+
+
+###### **Fig. 7.** Dsitribution of missing data per individual.
+
+```{r S, echo=F, eval=T, warning=FALSE}
+
+ggplot(ind_miss, aes(fmiss)) +
+  geom_histogram(position="identity", alpha=0.4, bins = 30, fill="darkred")+
+  theme_classic()+
+  scale_y_continuous(expand = c(0, 0))
+
+```
+
+
+```{r T, echo=T, eval=T, warning=FALSE}
+
+print.data.frame(ind_miss[c(1,5)], right=T, digits=1)
+
+summary(ind_miss$fmiss, digits=3)
+
+```
+
+##### 2.3 Heterozygosity and inbreeding coefficient per individual - df preparation
+
+```{r U, echo=F, eval=T}
+
+# List all files in dir matching the string "het"
+het_files_names=list.files(pattern="het")
+
+# Read all files into a list of df, name all columns 
+het_files = lapply(het_files_names, function(x)
+  fread(
+    x,
+    col.names = c("ind","ho", "he", "nsites", "f")
+  ))
+
+# Rename df in the list using name files
+het_files_df = setNames(het_files, het_files_names)
+
+# Bind all df in the list into a single df with file as identifier
+het_files_df = bind_rows(het_files_df, .id = "file")
+
+# Add species name as a new column, if "file" contains string matching, 'popgeno_lten' write "ltenue" in species col
+het_files_df = transform(het_files_df, species = ifelse(grepl('popgeno_lten', file), 'ltenue', 'ltrigynum'))
+
+# Modify file name to only extract pop information
+het_files_df$pop = gsub(files_string, "", het_files_df$file)
+het_files_df$pop = gsub(".het", "", het_files_df$pop)
+
+```
+
+###### 2.3.1 Summarize per species
+
+```{r U_1, echo=F, eval=T}
+
+# Species summary
+het_files_df %>%
+  dplyr::group_by(species) %>%
+  dplyr::summarise(
+    Mean = mean(f),
+    Median = median(f),
+    n = n(),
+    Min = min(f),
+    Max = max(f)
+  )
+
+```
+
+##### 2.3.2 Summarize per population
+
+```{r U_2, echo=F, eval=T}
+
+# Pops summary
+het_files_df %>%
+  dplyr::group_by(pop) %>%
+  dplyr::summarise(
+    Mean = mean(f),
+    Median = median(f),
+    n = n(),
+    Min = min(f),
+    Max = max(f)
+  )
+
+```
+
+###### **Fig. 8.** Visualize FIS per species
+
+```{r U_3, echo=F, eval=T, warning=FALSE}
+
+ggplot(het_files_df, aes(x=species, y=f, fill=species))+
+  geom_boxplot(alpha=0.5)+
+  geom_dotplot(binaxis='y', stackdir='center',
+                 position=position_dodge(1), dotsize=0.3)+
+  theme_classic()
+
+```
+
+###### **Fig. 8.** Visualize FIS per species and pop
+
+```{r U_4, echo=F, eval=T, warning=FALSE}
+
+ggplot(het_files_df, aes(x=pop, y=f, fill=species))+
+  geom_boxplot(alpha=0.5)+
+  geom_dotplot(binaxis='y', stackdir='center',
+                 position=position_dodge(1), dotsize=0.3)+
+  theme_classic()+
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))
+
+```
+
+##### 3. Nucleotide polymorphism
+
+```{r V, echo=F, eval=T, include = T}
+
+pi=list.files(pattern="pi.txt")
+
+pi_file=read.table(pi, header=T, stringsAsFactors=FALSE, na.strings="NA")
+
+# Split data file per population 
+pi_pop=split(pi_file, pi_file$pop)
+
+# Remove NA records (i.e. removed during variant calling or filtering)
+pi_pop=lapply(pi_pop, function(x) subset(x, avg_pi != "NA"))
+
+# Obtain pi by summing count_diffs and dividing by count_comparisons
+pi_pop=lapply(pi_pop, function(x) sum(x$count_diffs, na.rm=T)/sum(x$count_comparisons, na.rm=T))
+
+pi_pop_out=pi_pop
+
+# Convert each list into data frame and add row names as column
+get_df=function(x){
+  y=as.data.frame(do.call("rbind", x))
+  y$gene_set=names(x)
+  row.names(y)=NULL
+  
+  return(y)
+  
+}
+
+pi_pop=get_df(pi_pop)
+names(pi_pop)[1]="genome_wide_pi"
+
+print.data.frame(pi_pop, right=T, digits=4)
+
+
+```
+
+
+###### **Fig. 9.** Dsitribution of pi estimates across 10 Kb windows
+```{r W, echo=F, eval=T, warning=FALSE, fig.height=30, fig.width=15}
+
+# Split data file per population 
+pi_pop=split(pi_file, pi_file$pop)
+
+
+plot_pi_hist=function(x) {
+  
+  hist=ggplot(x, aes(avg_pi)) +
+    geom_histogram(position="identity", alpha=0.4, bins = 30, fill="darkred")+
+    theme_classic()+
+    scale_y_continuous(expand = c(0, 0))+
+    scale_x_continuous(limits = c(0, 0.1))+
+    labs(title=unique(x$pop)) 
+  
+  return(hist)
+  
+}
+
+ls_hist_pi=lapply(pi_pop, function(x) plot_pi_hist(x))
+
+ggarrange(plotlist=ls_hist_pi, 
+          ncol = 2,
+          nrow = 8)
+
+```
+
+
+###### **Fig. 10.** Comparision of population's pi estimates across 10 Kb windows 
+```{r X, echo=F, eval=T, warning=FALSE, fig.height=10, fig.width=10}
+
+pi_file = transform(pi_file, species = ifelse(grepl('lten', pop), 'ltenue', 'ltrigynum'))
+
+ggplot(pi_file, aes(x=pop, y=avg_pi, fill=species))+
+  geom_boxplot(alpha=0.5)+
+  theme_classic()+
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))
+
+```
+

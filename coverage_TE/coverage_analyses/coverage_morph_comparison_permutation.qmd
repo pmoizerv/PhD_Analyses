@@ -15,14 +15,14 @@ First you need to get coverage per position, split the assembly, SORT the window
 
 ```{bash}
 # ${1} should be my .bam file
-bedtools genomecov -d -ibam ${1} > ${1}_cov.txt # Get coverage per position for bam file
+bedtools genomecov -d -ibam ${1} > ${1}_cov.txt # Get coverage position for bam file
 bedtools genomecov -bga -ibam ${1} > ${1}_genomecov.txt # Get coverage per same-coverage chunks
 awk -v OFS="\t" '{print$1,$2-1,$2,$3}' ${1}_cov.txt > ${1}_cov.txt.meanwindow
 sort -k1,1 -k2,2g ${1}_cov.txt.meanwindow > ${1}_cov.txt.meanwindowsort # do I need this? Yes I do otherwise bedtools map doesn't work properly
-bedtools map -a non_sliding_windows_300kb.bed -b ${1}_cov.txt.meanwindowsort -c 4,4,4,4 -o median,mean,min,max > ${1}_cov_windows_nosl_300kb.txt # NOTE: you might get an error if you  don't sort first: "ERROR: chromomsome sort ordering for file G22-2-25_Lperenne.bam_cov.txt.meanwindow is inconsistent with other files. Record was:"
+bedtools map -a non_sliding_windows_300kb.bed -b ${1}_cov.txt.meanwindowsort -c 4,4,4,4 -o median,mean,min,max > ${1}_cov_windows_nosl_300kb.txt # NOTE: you might get an error if you  don't sort first: "ERROR: chromomsome sort ordering for file G22-2-25.bam_cov.txt.meanwindow is inconsistent with other files. Record was:"
 rm ${1}_cov.txt
-awk '{if ($1=="h1tg000002l" && $2>=1087131 && $2<4861229) {next} else {print}}' G22-3-12_Lperenne.bam_cov_window.txt # get everything except S-locus
-awk '/h1tg000002l/ && $2>=1087131 && $2<4861229{print}' G22-3-12_Lperenne.bam_cov_window.txt # Get only S-locus
+awk '{if ($1=="h1tg000002l" && $2>=1087131 && $2<4861229) {next} else {print}}' G22-3-12.bam_cov_window.txt # get everything except S-locus
+awk '/h1tg000002l/ && $2>=1087131 && $2<4861229{print}' G22-3-12.bam_cov_window.txt # Get only S-locus
 ```
 
 ## Normalise coverage
@@ -79,15 +79,15 @@ for (file in coverage_files) {
   # Extract sample name by removing suffixes
   sample_name <- gsub(".bam_cov.*", "", file_name)
   
-  # Set the expected total reads filename
+  # Set expected total reads filename
   total_reads_file_name <- paste0(sample_name, "_sum.txt")
   
-  # Debug 
+  # Fpr debug purposes
   print(paste("Processing file:", file_name))
   print(paste("Expected total reads filename:", total_reads_file_name))
   
 
-  # Find the total reads value corresponding to this sample
+  # Find total reads value corresponding to this sample
   matching_reads <- total_reads_per_sample %>%
     filter(filename == total_reads_file_name)
   
@@ -96,14 +96,14 @@ for (file in coverage_files) {
     total_reads_value <- matching_reads$total_reads[1]
   } else {
     print(paste("Total reads value not found for:", total_reads_file_name))
-    next  # Skip this file if the total reads value is not found
+    next  # Skip this file if total reads value is not found
   }
   
   # Read and normalise coverage data
   coverage_data <- read_tsv(file, col_names = c("chromosome", "start", "end", "median_coverage", "mean_coverage", "min_coverage", "max_coverage"))
   normalized_data <- normalize_by_library_size(coverage_data, total_reads_value)
   
-  # Save the normalised data to a new file
+  # Save normalised data to a new file
   output_file <- file.path(output_dir, paste0(sample_name, "_normalized.txt"))
   write_tsv(normalized_data, output_file)
   
@@ -138,8 +138,8 @@ def read_and_combine_files(file_pattern):
     return combined_df
 
 # Read and combine files for each phenotype
-phenotype1_df = read_and_combine_files('thrum_nosl_norep_5kb/output/*.txt') # Change the name if you want specific or all populations
-phenotype2_df = read_and_combine_files('pin_nosl_norep_5kb/output/*.txt') # Change the name if you want specific or all populations
+phenotype1_df = read_and_combine_files('thrum_nosl_norep_5kb/output/*.txt') # Change name if you want specific or all populations
+phenotype2_df = read_and_combine_files('pin_nosl_norep_5kb/output/*.txt') # Change name if you want specific or all populations
 
 
 # Group by chromosome, start, and end, then aggregate mean coverage values
@@ -170,22 +170,22 @@ merged_df_normalized_median.to_csv('thrum_nosl_norep_5kb/merged_normalised_media
 
 ```
 
-### Mann-Whitney & Kolmogorov-Smirnov, python. Prefer permutations, see below.
+### Mann-Whitney & Kolmogorov-Smirnov, python. Alternative to wilcoxon. Prefer permutations, see below.
 
-If we want to do Mann-Whitney and Kolmogorov-Smirnov tests per window
+If we want to do Mann-Whitney and Kolmogorov-Smirnov tests per window, on mean and median
 
 ```{python}
 from scipy.stats import ks_2samp, mannwhitneyu
 
 def perform_stat_tests_mean(row):
-    # Extract coverage values
+    # coverage values
     values_phenotype1 = row['mean_coverage_phenotype1']
     values_phenotype2 = row['mean_coverage_phenotype2']
     
-    # Perform Kolmogorov-Smirnov test
+    # Kolmogorov-Smirnov test
     ks_stat, ks_p_value = ks_2samp(values_phenotype1, values_phenotype2)
     
-    # Perform Mann-Whitney U test
+    # Perform Mann-Whitney U (wilcox) test
     u_stat, u_p_value = mannwhitneyu(values_phenotype1, values_phenotype2, alternative='two-sided')
     
     return pd.Series({
@@ -196,14 +196,14 @@ def perform_stat_tests_mean(row):
     })
 
 def perform_stat_tests_median(row):
-    # Extract coverage values
+    # coverage values
     values_phenotype1 = row['median_coverage_phenotype1']
     values_phenotype2 = row['median_coverage_phenotype2']
     
-    # Perform Kolmogorov-Smirnov test
+    # Kolmogorov-Smirnov test
     ks_stat, ks_p_value = ks_2samp(values_phenotype1, values_phenotype2)
     
-    # Perform Mann-Whitney U test
+    # Mann-Whitney U test
     u_stat, u_p_value = mannwhitneyu(values_phenotype1, values_phenotype2, alternative='two-sided')
     
     return pd.Series({
@@ -215,14 +215,14 @@ def perform_stat_tests_median(row):
     
     
 def perform_stat_tests_normalised_median(row):
-    # Extract coverage values
+    # coverage values
     values_phenotype1 = row['normalized_median_coverage_phenotype1']
     values_phenotype2 = row['normalized_median_coverage_phenotype2']
     
-    # Perform Kolmogorov-Smirnov test
+    # Kolmogorov-Smirnov test
     ks_stat, ks_p_value = ks_2samp(values_phenotype1, values_phenotype2)
     
-    # Perform Mann-Whitney U test
+    # Mann-Whitney U test
     u_stat, u_p_value = mannwhitneyu(values_phenotype1, values_phenotype2, alternative='two-sided')
     
     return pd.Series({
@@ -233,14 +233,14 @@ def perform_stat_tests_normalised_median(row):
     })
     
 def perform_stat_tests_normalised_mean(row):
-    # Extract coverage values
+    # coverage values
     values_phenotype1 = row['normalized_mean_coverage_phenotype1']
     values_phenotype2 = row['normalized_mean_coverage_phenotype2']
     
-    # Perform Kolmogorov-Smirnov test
+    # Kolmogorov-Smirnov test
     ks_stat, ks_p_value = ks_2samp(values_phenotype1, values_phenotype2)
     
-    # Perform Mann-Whitney U test
+    # Mann-Whitney U test
     u_stat, u_p_value = mannwhitneyu(values_phenotype1, values_phenotype2, alternative='two-sided')
     
     return pd.Series({
@@ -250,32 +250,32 @@ def perform_stat_tests_normalised_mean(row):
         'u_p_value': u_p_value
     })
 
-# Apply the function to each row in the merged DataFrame
+# function to each row in merged df
 results = merged_df.apply(perform_stat_tests_mean, axis=1)
 
-# Combine results with original merged DataFrame
+# Combine results with original merged df
 final_df = pd.concat([merged_df, results], axis=1)
 
-# Apply the function to each row in the merged DataFrame
+# function to each row in merged df
 results_median = merged_df_median.apply(perform_stat_tests_median, axis=1)
 
-# Combine results with original merged DataFrame
+# Combine results with original merged df
 final_df_median = pd.concat([merged_df_median, results_median], axis=1)
 
-# Apply the function to each row in the merged DataFrame
+# function to each row in merged df
 results_normalised_median = merged_df_normalized_median.apply(perform_stat_tests_normalised_median, axis=1)
 
-# Combine results with original merged DataFrame
+# Combine results with original merged df
 final_df_normalised_median = pd.concat([merged_df_normalized_median, results_normalised_median], axis=1)
 
-# Apply the function to each row in the merged DataFrame
+# function to each row in merged df
 results_normalised_mean = merged_df_normalized_mean.apply(perform_stat_tests_normalised_mean, axis=1)
 
-# Combine results with original merged DataFrame
+# Combine results with original merged df
 final_df_normalised_mean = pd.concat([merged_df_normalized_mean, results_normalised_mean], axis=1)
 
 
-# Optional: Save results to a file
+# Save results to a file
 #final_df.to_csv('thrum_2mb_1mb_nosmaller1mb/mean_1mb_100kb.txt', index=False, sep='\t')
 #final_df_median.to_csv('thrum_2mb_1mb_nosmaller1mb/median_1mb_100kb.txt', index=False, sep='\t')
 #final_df_normalised_median.to_csv('thrum_2mb_1mb_nosmaller1mb/normalized_median_1mb_100kb.txt', index=False, sep='\t')
@@ -285,12 +285,12 @@ final_df_normalised_mean = pd.concat([merged_df_normalized_mean, results_normali
 
 ### Permutation test, R, "perm". See below for "coin".
 
-Do a permutation test in R because python sucks in it.
+Do a permutation test in R because python sucks in it. Use both mean and median, check distributions if you want to choose
 
 ```{r}
 library(tidyverse)
 library(perm)
-# setwd("~/analyses_Slocus/coverage/Lperenne_coverage_windows")
+# setwd("~/analyses_Slocus/coverage/species_coverage_windows")
 normedian <- read_delim(file="merged_normalised_medians.txt", delim="\t")
 
 convert_to_vector <- function(text) {
@@ -301,7 +301,7 @@ normedian <- normedian %>% mutate(normalized_median_coverage_phenotype1 = map(no
 normedian <- normedian %>% mutate(normalized_median_coverage_phenotype2 = map(normalized_median_coverage_phenotype2, convert_to_vector))
 
 
-window_value <- 50000
+window_value <- 50000 # change if needed
 normedian <- normedian[(normedian$end - normedian$start) == window_value, ]
 normedian <- normedian %>%  filter(base_count>1000)
 # normedian <- normedian %>%  drop_na() # if needed
@@ -310,11 +310,11 @@ perm_test_per_row <- function(pheno1, pheno2) {
   if (all(pheno1 == 0) && all(pheno2 == 0)) {
     return(list(p_value=1, pheno_difference=0))  # Assign p-value of 1
   }
-    # Combine the two vectors into a single vector for the test
+    # Combine the two vectors into a single vector for test
     combined_values <- c(pheno1, pheno2)
     groups <- rep(c("phenotype1", "phenotype2"), c(length(pheno1), length(pheno2)))
     
-    # Perform the permutation test using the permTS function with Monte Carlo approximation
+    # Perform permutation test using the permTS function with Monte Carlo approximation
     test_result <- permTS(combined_values ~ groups, method = "exact.mc", control = permControl(nmc = 100000,digits=15)) # or exact.network or pclt
     
     # Manually calculate p-value for very low pvalues:
@@ -333,7 +333,7 @@ results <- normedian %>%
         normalized_median_coverage_phenotype2
     ))) %>%
     unnest_wider(result) %>%
-    ungroup() # Remove rowwise grouping
+    ungroup()
 
 
 
@@ -341,7 +341,6 @@ results <- normedian %>%
 results <- results %>% mutate(adjusted_p_bonf = p.adjust((unname(results$p_value)), method = "bonferroni"))
 results <- results %>% mutate(adjusted_p_BH = p.adjust((unname(results$p_value)), method = "BH"))
 
-# View the results
 #print(results)
 results %>% arrange(adjusted_p_bonf)
 
@@ -353,10 +352,10 @@ results %>% arrange(adjusted_p_bonf)
 # quick plot
 # plot(-log(p.adjust((unname(results$p_value)), method = "bonferroni")))
 
-# Saving the tibble as an RDS file
+# Saving tibble as an RDS file
 saveRDS(results, "results_median_perm_exactmc1M.rds")
 
-# Loading the tibble back
+# Loading tibble back
 # my_tibble_loaded <- readRDS("results_median.rds")
 
 
@@ -377,11 +376,10 @@ normean <- normean %>%  filter(base_count>5000)
 
 
 perm_test_per_row <- function(pheno1, pheno2) {
-    # Combine the two vectors into a single vector for the test
+    # Combine two vectors into a single vector for  test
     combined_values <- c(pheno1, pheno2)
     groups <- rep(c("phenotype1", "phenotype2"), c(length(pheno1), length(pheno2)))
-    
-    # Perform the permutation test using the permTS function with Monte Carlo approximation
+    # Perform permutation test using the permTS function with Monte Carlo approximation
     test_result <- permTS(combined_values ~ groups, method = "pclt", control = permControl(nmc = 100000,digits=15))
     
     # Manually calculate p-value for very low pvalues:
@@ -406,7 +404,7 @@ results_mean <- normean %>%
 results_mean <- results_mean %>% mutate(adjusted_p_bonf = p.adjust((unname(results$p_value)), method = "bonferroni"))
 resuresults_meanlts <- results_mean %>% mutate(adjusted_p_BH = p.adjust((unname(results$p_value)), method = "BH"))
 
-# View the results
+
 #print(results)
 results_mean %>% arrange(adjusted_p_bonf)
 
@@ -418,21 +416,23 @@ results_mean %>% arrange(adjusted_p_bonf)
 # quick plot
 # plot(-log(p.adjust((unname(results$p_value)), method = "bonferroni")))
 
-# Saving the tibble as an RDS file
+# Saving tibble as an RDS file
 saveRDS(results, "results_mean_pclt.rds")
 
-# Loading the tibble back
+# Loading tibble back
 # my_tibble_loaded <- readRDS("results_mean.rds")
 
 ```
 
 ### Permutation test, R, coin. I prefer this.
 
+There are different ways to run a permutation test with coin. Check the commented lines and the help if you don't. understand
+
 ```{r}
 library(tidyverse)
 library(coin)
 # More permutation using the R package coin
-setwd("/Users/capsella/Slottelab Dropbox/Panagiotis-Ioannis Zervakis/Linum_Slocus_age/Analyses/coverage/Lperenne_coverage_windows/300kb")
+setwd("/Dropbox/Panagiotis-Ioannis Zervakis/Linum_Slocus_age/Analyses/coverage/species_coverage_windows/300kb")
 
 normedian <- read_delim(file="merged_normalised_medians.txt", delim="\t")
 
@@ -444,23 +444,23 @@ normedian <- normedian %>% mutate(normalized_median_coverage_phenotype1 = map(no
 normedian <- normedian %>% mutate(normalized_median_coverage_phenotype2 = map(normalized_median_coverage_phenotype2, convert_to_vector))
 
 
-window_value <- 300000
+window_value <- 300000 # change in necessary. Depends on window size
 normedian <- normedian[(normedian$end - normedian$start) == window_value, ]
 normedian_percent <- unname(quantile(normedian$base_count, probs = seq(0, 1, 0.1))[4]) # 4 for 30 percent, 5 for 40% etc.
 print(normedian_percent)
 normedian <- normedian %>%  filter(base_count>normedian_percent)
-# normedian <- normedian %>%  drop_na() # if needed
+# normedian <- normedian %>%  drop_na() # might need to drop NAs
 
 perm_test_per_row <- function(pheno1, pheno2) {
    # Check if both distributions are all zeros
   if (all(pheno1 == 0) && all(pheno2 == 0)) {
     return(list(p_value=1, z_statistic=0))  # Assign p-value of 1
   }
-    # Combine the two vectors into a single vector for the test
+    # Combine two vectors into a single vector for test
     combined_values <- c(pheno1, pheno2)
     groups <- factor(rep(c("phenotype1", "phenotype2"), c(length(pheno1), length(pheno2))))
     test_data <- data.frame(values = combined_values, group = groups)
-    # Perform the permutation test using the permTS function with Monte Carlo approximation
+    # Perform permutation test using the permTS function with Monte Carlo approximation
     test_result <- oneway_test(values ~ groups, data = test_data,
                                      distribution="exact" )
                                     #  distribution = approximate(nresample = 100000, parallel = "multicore", ncpus = 4),
@@ -471,7 +471,7 @@ perm_test_per_row <- function(pheno1, pheno2) {
      return(list(p_value = as.numeric(pvalue(test_result)), z_statistic = as.numeric(statistic(test_result)))) #to use with approximate AND asymptotic
     
     
-    #### To test:
+    #### Just to test:
     #combined_values <- c(normedian[5,]$normalized_median_coverage_phenotype1[[1]], normedian[5,]$normalized_median_coverage_phenotype2[[1]]) # or 13
     #groups <- factor(rep(c("phenotype1", "phenotype2"), c(length(normedian[5,]$normalized_median_coverage_phenotype1[[1]]), length(normedian[5,]$normalized_median_coverage_phenotype2[[1]]))))
     #test_data <- data.frame(values = combined_values, group = groups)
@@ -487,14 +487,14 @@ results <- normedian %>%
         normalized_median_coverage_phenotype2
     ))) %>%
     unnest_wider(result) %>% 
-    ungroup() # Remove rowwise grouping
+    ungroup() # Don't forget!
 
 
 # Correction
 results <- results %>% mutate(adjusted_p_bonf = p.adjust((unname(results$p_value)), method = "bonferroni"))
 results <- results %>% mutate(adjusted_p_BH = p.adjust((unname(results$p_value)), method = "BH"))
 
-# View the results
+
 #print(results)
 results %>% arrange(adjusted_p_bonf)
 
@@ -506,17 +506,17 @@ results %>% arrange(adjusted_p_bonf)
 # quick plot
 # plot(-log(p.adjust((unname(results$p_value)), method = "bonferroni")))
 
-# Saving the tibble as an RDS file
+# Saving tibble as an RDS file
 #saveRDS(results, "results_L96_median_exact.rds")
 
-# Loading the tibble back
+# Loading tibble back
 # my_tibble_loaded <- readRDS("results_median.rds")
 
 ```
 
 ### Manhattn plot
 
-Plotting the results
+Plotting results
 
 ```{r}
 library(ggplot2)
@@ -525,14 +525,14 @@ plotdf <- results #from above
 window_value <- 300000 # change
 plotdf <- plotdf %>% mutate(extra=end-start) %>% mutate(plotsta=cumsum(extra)-window_value)
 
-# # Calculate the start positions of each chromosome
+# # Calculate start positions of each chromosome
 # chromosome_starts <- plotdf %>%
 #   group_by(chromosome) %>%
 #   summarise(start_position = min(plotsta)) %>%
 #   arrange(start_position)
 
 
-# Calculate midpoints for the x-axis labels
+# Calculate midpoints for x-axis labels
 chromosome_midpoints <- plotdf %>%
     group_by(chromosome) %>%
     summarise(start_position = min(plotsta),
@@ -540,25 +540,25 @@ chromosome_midpoints <- plotdf %>%
               midpoint = (start_position + end_position) / 2) %>%
     arrange(start_position)
 
-# Unique chromosome names
+# Unique chromosome/contig names
 chromosome_names <- unique(plotdf$chromosome)
 
-# Create a color mapping: alternating colors
+# Create alternating colors
 color_mapping <- rep(c("#276FBF", "#183059"), length.out = length(chromosome_names))
 names(color_mapping) <- chromosome_names
 
-# Add the color information to your dataframe
+# Add color info
 plotdf$color <- color_mapping[plotdf$chromosome]
 
-# Set -log(pvalue) threshold to print the chromosome names
+# Set -log(pvalue) threshold to print chromosome names. Change if you want
 threshold_value <- 7
 
-# set significance based on the length of the dataset
+# set significance based on length of dataset. Change if you want
 sig <- 0.00001 / nrow(plotdf)
 
-# Extend the x-axis limits by a certain percentage
+# Extend x-axis limits by percentage
 x_range <- range(plotdf$plotsta)
-x_extension <- diff(x_range) * 0.05  # Extend by 5% on both sides
+x_extension <- diff(x_range) * 0.05  # Extend by 5% on both sides. Change if you want
 
 p <- ggplot(plotdf, aes(x = plotsta, y = -log10(adjusted_p_BH), color = color)) + # change for BH if you want
     geom_point() +
@@ -571,7 +571,7 @@ p <- ggplot(plotdf, aes(x = plotsta, y = -log10(adjusted_p_BH), color = color)) 
     # yintercept = -log10(sig), color = "grey40",
     # linetype = "dashed"
     ) +
-    scale_color_identity() +  # Use the colors specified in the dataframe
+    scale_color_identity() +  # Use alt colors specified
     labs(x = "Chromosome", y = "-log10(Adjusted p-value)") +
     theme_minimal() +
     theme(
@@ -585,12 +585,12 @@ p <- ggplot(plotdf, aes(x = plotsta, y = -log10(adjusted_p_BH), color = color)) 
         data = subset(plotdf, -log10(adjusted_p_BH) > threshold_value), # change for BH if you want
         aes(label = chromosome),
         hjust = 0, vjust = 0,
-        size = 3,  # Size of the text
+        size = 3,  # Size of text
         nudge_y = 0.002  # Adjust to prevent overlap with points
     )
 
 print(p)
-# ggsave("plot_Lperenne_median_1Mb_bonf.pdf", p, width = 10, height = 6, dpi = 300)
+# ggsave("plot_spe1_median_1Mb_bonf.pdf", p, width = 10, height = 6, dpi = 300)
 
 ```
 
@@ -604,9 +604,9 @@ library(dplyr)
 library(purrr)
 library(tidyr)
 library(stats)
-setwd("~/analyses_Slocus/coverage/Lperenne_coverage_windows")
+setwd("~/analyses_Slocus/coverage/species1_coverage_windows")
 
-# Read the data
+# Read data
 normedian <- read_delim(file="merged_normalised_medians.txt", delim="\t")
 
 # Convert string vectors to numeric vectors
@@ -622,31 +622,30 @@ window_value <- 300000
 normedian <- normedian[(normedian$end - normedian$start) == window_value, ]
 normedian <- normedian %>% filter(base_count > 3000)
 
-# Wilcoxon rank-sum test per row
+# Wilcoxon rank-sum test per row function
 wilcoxon_test_per_row <- function(pheno1, pheno2) {
-  # Perform the Wilcoxon rank-sum test
   test_result <- wilcox.test(pheno1, pheno2, exact = FALSE)
   
   return(test_result$p.value)
 }
 
-# Apply the Wilcoxon rank-sum test to each row
+# Apply the function above
 results <- normedian %>%
   rowwise() %>%
   mutate(p_value = wilcoxon_test_per_row(
     normalized_median_coverage_phenotype1,
     normalized_median_coverage_phenotype2
   )) %>%
-  ungroup() # Remove rowwise grouping
+  ungroup()
 
-# Multiple testing correction
+# testing correction
 results <- results %>% mutate(adjusted_p_bonf = p.adjust(p_value, method = "bonferroni"))
 results <- results %>% mutate(adjusted_p_BH = p.adjust(p_value, method = "BH"))
 
-# View the results
+# View results
 results %>% arrange(adjusted_p_bonf)
 
-# Save the results
+# Save results
 #saveRDS(results, "results_median_wilcoxon.rds")
 
 ```
@@ -659,16 +658,16 @@ library(ggplot2)
 library(dplyr)
 library(ggrepel)
 
-# Assume `results` is from the above wilcoxon test
+# Assume `results` is from above wilcoxon test
 plotdf <- results 
 window_value <- 300000  # Change this value as needed
 
-# Calculate plotsta based on the new window_value
+# Calculate plotsta based on new window_value
 plotdf <- plotdf %>% 
   mutate(extra = end - start) %>% 
   mutate(plotsta = cumsum(extra) - window_value)
 
-# Calculate midpoints for the x-axis labels
+# Calculate midpoints for x-axis labels
 chromosome_midpoints <- plotdf %>%
   group_by(chromosome) %>%
   summarise(start_position = min(plotsta),
@@ -676,25 +675,25 @@ chromosome_midpoints <- plotdf %>%
             midpoint = (start_position + end_position) / 2) %>%
   arrange(start_position)
 
-# Unique chromosome names
+# Unique chromosome/contig names
 chromosome_names <- unique(plotdf$chromosome)
 
-# Create a color mapping: alternating colors
+# Create alternating colors
 color_mapping <- rep(c("#276FBF", "#183059"), length.out = length(chromosome_names))
 names(color_mapping) <- chromosome_names
 
-# Add the color information to your dataframe
+# Add color info
 plotdf$color <- color_mapping[plotdf$chromosome]
 
-# Set -log10(p-value) threshold for labeling chromosomes
+# Set -log10(p-value) threshold for labeling chromosomes. Change if you want
 threshold_value <- 7
 
-# Set significance based on the length of the dataset
+# Set significance based on length of dataset. Change if you want
 sig <- 0.00001 / nrow(plotdf)
 
-# Extend the x-axis limits by a certain percentage
+# Extend x-axis limits by percentage
 x_range <- range(plotdf$plotsta)
-x_extension <- diff(x_range) * 0.05  # Extend by 5% on both sides
+x_extension <- diff(x_range) * 0.05  # Extend by 5% on both sides. Change if you want
 
 # Plot
 p <- ggplot(plotdf, aes(x = plotsta, y = -log10(adjusted_p_BH), color = color)) + 
@@ -708,7 +707,7 @@ p <- ggplot(plotdf, aes(x = plotsta, y = -log10(adjusted_p_BH), color = color)) 
         yintercept = -log10(sig), color = "grey40",
         linetype = "dashed"
     ) +
-    scale_color_identity() +  # Use the colors specified in the dataframe
+    scale_color_identity() +
     labs(x = "Chromosome", y = "-log10(Adjusted p-value)") +
     theme_minimal() +
     theme(
@@ -721,15 +720,14 @@ p <- ggplot(plotdf, aes(x = plotsta, y = -log10(adjusted_p_BH), color = color)) 
     geom_text_repel(
         data = subset(plotdf, -log10(adjusted_p_BH) > threshold_value),
         aes(label = chromosome),
-        size = 3,  # Size of the text
+        size = 3,  
         nudge_y = 0.002,  # Adjust to prevent overlap with points
-        box.padding = 0.35,  # Increase space around labels
-        point.padding = 0.3,  # Increase space around points
+        box.padding = 0.35,  # space around labels
+        point.padding = 0.3,  # space around points
         max.overlaps = 10  # Allow as many labels as needed with Inf
     )
 
 
-# Display the plot
 print(p)
 
 ```
@@ -738,7 +736,7 @@ print(p)
 
 Here i will plot coverage in a specific contig
 
-### Lgrandiflorum
+### Lspe1ndiflorum
 
 #### Hap1
 
@@ -748,13 +746,13 @@ library(ggplot2)
 
 # Assume "results" df has been produced. I think "normean and "normedian" would work as well
 
-results_gra_23 <- normedian[normedian$chromosome=="h1tg000023l",]
-perc_results_gra_23 <- quantile(results_gra_23$base_count, probs = seq(0, 1, 0.1))[2]
-results_gra_23 <- results_gra_23 %>% filter(base_count>perc_results_gra_23)
-results_gra_23 <- results_gra_23[results_gra_23$start>=10200000 & results_gra_23$end<=13400000,] # Subset for indel
+results_23 <- normedian[normedian$chromosome=="h1tg000023l",]
+perc_results_23 <- quantile(results_spe1_23$base_count, probs = seq(0, 1, 0.1))[2]
+results_23 <- results_spe1_23 %>% filter(base_count>perc_results_spe1_23)
+results_23 <- results_spe1_23[results_23$start>=10200000 & results_23$end<=13400000,] # Subset for indel
 
 # Unnest and summarize for Phenotype 1
-results_flat1 <- results_gra_23 %>%
+results_flat1 <- results_23 %>%
   unnest(cols = c(normalized_median_coverage_phenotype1)) %>%
   group_by(end) %>%
   summarise(
@@ -766,7 +764,7 @@ results_flat1 <- results_gra_23 %>%
   )
 
 # Unnest and summarize for Phenotype 2
-results_flat2 <- results_gra_23 %>%
+results_flat2 <- results_23 %>%
   unnest(cols = c(normalized_median_coverage_phenotype2)) %>%
   group_by(end) %>%
   summarise(
@@ -807,130 +805,30 @@ p <- ggplot(data=results_combined, aes(x=end-50000)) +
                      expand = expansion(mult = c(0, 0.1))) +
   theme(
     axis.line = element_line(color = "grey", linewidth = 0.5, linetype = 1),
-    panel.grid.major = element_blank(), # Remove major grid lines
-    panel.grid.minor = element_blank(),  # Remove minor grid lines
+    panel.grid.major = element_blank(), # Remove major grid
+    panel.grid.minor = element_blank(),  # Remove minor grid
     axis.ticks.x = element_line(color = "black"),
     axis.ticks.y = element_line(color = "black")
     )
 
 print(p)
-#ggsave("median_coverage_Lgra_indel.pdf",p)
+#ggsave("median_coverage_indel.pdf",p)
 ```
 
 #### Hap2
 
-```{r}
-library(tidyverse)
-library(ggplot2)
-
-# Assume "results" df has been produced. I think "normean and "normedian" would work as well
-window_value <- 5000
-results_gra_12 <- normedian[normedian$chromosome=="h2tg000012l",]
-results_gra_12_pin_specific <- normedian[normedian$chromosome == "h2tg000012l" & normedian$start >= 4000000 & normedian$end<=6000000,]
-
-
-for (i in c("results_gra_12","results_gra_12_pin_specific")) {
-  plotres <- get(i)
-# Unnest and summarize for Phenotype 1
-results_flat1 <- plotres %>%
-  unnest(cols = c(normalized_median_coverage_phenotype1)) %>%
-  group_by(end) %>%
-  summarise(
-    mean_median_coverage1 = mean(normalized_median_coverage_phenotype1, na.rm = TRUE),
-    median_coverage1 = median(normalized_median_coverage_phenotype1, na.rm = TRUE),
-    min_coverage1 = min(normalized_median_coverage_phenotype1, na.rm = TRUE),
-    max_coverage1 = max(normalized_median_coverage_phenotype1, na.rm = TRUE),
-    .groups = 'drop'
-  )
-
-# Unnest and summarize for Phenotype 2
-results_flat2 <- plotres %>%
-  unnest(cols = c(normalized_median_coverage_phenotype2)) %>%
-  group_by(end) %>%
-  summarise(
-    mean_median_coverage2 = mean(normalized_median_coverage_phenotype2, na.rm = TRUE),
-    median_coverage2 = median(normalized_median_coverage_phenotype2, na.rm = TRUE),
-    min_coverage2 = min(normalized_median_coverage_phenotype2, na.rm = TRUE),
-    max_coverage2 = max(normalized_median_coverage_phenotype2, na.rm = TRUE),
-    .groups = 'drop'
-  )
-
-
-
-# for (i in c("results_per_2","results_per_9", "results_per_47")) {
-#   plotres <- get(i)
-# # Unnest and summarize for Phenotype 1
-# results_flat1 <- plotres %>%
-#   unnest(cols = c(normalized_mean_coverage_phenotype1)) %>%
-#   group_by(chromosome, end) %>%
-#   summarise(
-#     median_coverage1 = median(normalized_mean_coverage_phenotype1, na.rm = TRUE),
-#     min_coverage1 = min(normalized_mean_coverage_phenotype1, na.rm = TRUE),
-#     max_coverage1 = max(normalized_mean_coverage_phenotype1, na.rm = TRUE),
-#     .groups = 'drop'
-#   )
-# 
-# # Unnest and summarize for Phenotype 2
-# results_flat2 <- plotres %>%
-#   unnest(cols = c(normalized_mean_coverage_phenotype2)) %>%
-#   group_by(chromosome, end) %>%
-#   summarise(
-#     median_coverage2 = median(normalized_mean_coverage_phenotype2, na.rm = TRUE),
-#     min_coverage2 = min(normalized_mean_coverage_phenotype2, na.rm = TRUE),
-#     max_coverage2 = max(normalized_mean_coverage_phenotype2, na.rm = TRUE),
-#     .groups = 'drop'
-#   )
-
-
-# Merge the two summarized data frames by `end`
-results_combined <- results_flat1 %>%
-  full_join(results_flat2, by = c("end")) # you can add "chromosome" if you have it in the output. Otherwise you might have to subset for chr.
-
-
-# Plot using ggplot2
-covplot <- ggplot(data=results_combined, aes(x=end-(window_value/2))) + # change for different windows
-  # Background shaded area
-  #geom_rect(aes(xmin=1084734, xmax=5048168, ymin=-Inf, ymax=Inf), fill="lightgray", alpha=0.01) + # remove for contigs except 2
-  #geom_segment(aes(x=3141949, xend=3141949, y=0, yend=20), color="red", linetype="solid", size=0.1) + # TSS1:3141949-3142298 remove for contigs except 2
-  #geom_segment(aes(x=1957823, xend=1957823, y=0, yend=20), color="red4", linetype="solid", size=0.1) + # WDR44:1957823-2016281 remove for contigs except 2
-  # Ribbon for Phenotype 1
-  geom_ribbon(aes(ymin=min_coverage1, ymax=max_coverage1), fill="orange", alpha=0.1) +
-  # Ribbon for Phenotype 2
-  geom_ribbon(aes(ymin=min_coverage2, ymax=max_coverage2), fill="orange3", alpha=0.2) +
-  # Median line for Phenotype 1
-  geom_line(aes(y=mean_median_coverage1), color="orange", size=0.5, alpha=1) +
-  # Median line for Phenotype 2
-  geom_line(aes(y=mean_median_coverage2), color="orange3", linetype="longdash", size=0.5, alpha=1) +
-  labs(x="End", y="Coverage") +
-  theme_minimal() +
-  scale_x_continuous(expand = expansion(mult = c(0, 0.05)), breaks = seq(as.numeric(results_combined[1,1]-window_value), as.numeric(results_combined[nrow(results_combined),][1]), by = 1000000), labels = function(x) format(x, scientific = FALSE)) +
-  scale_y_continuous(limits = c(-0.5, 60),
-                     expand = expansion(mult = c(0, 0.1))) +
-  theme(
-    axis.line = element_line(color = "grey", linewidth = 0.5, linetype = 1),
-    panel.grid.major = element_blank(), # Remove major grid lines
-    panel.grid.minor = element_blank(),  # Remove minor grid lines
-    axis.ticks.x = element_line(color = "black"),
-    axis.ticks.y = element_line(color = "black"),
-    axis.text.x = element_text(angle = 45, vjust = 1, hjust=1)
-    )
-  # + ylim(c(0, 50))
-
-
-print(covplot)
-
-}
-# ggsave("median_coverage_Lper_indel.pdf",covplot)
-```
+Follow similar procedure, pay attention to window sizes
 
 #### Plot genes
+
+It's a bit messy, clean it
 
 ```{r}
 library(dplyr)
 library(geneviewer)
 library(webshot2)
-gff_path_hap1 <- "/Users/capsella/analyses_Slocus/annotation/manual_curation/L_grandiflorum/curated_gff/rc3_functional_curated_longest.sorted.gff" #hap1
-gff_path_hap2 <- "/Users/capsella/analyses_Slocus/annotation/Lgrandiflorum_hap2_longest.gff" # hap2
+gff_path_hap1 <- "/Users/capsella/analyses_Slocus/annotation/manual_curation/species/curated_gff/rc3_functional_curated_longest.sorted.gff" #hap1
+gff_path_hap2 <- "/Users/capsella/analyses_Slocus/annotation/species_hap2_longest.gff" # hap2
 gff <- read_gff(gff_path_hap1, fields = c("seqid", "type", "start", "end", "strand", "ID", "Name"))
 gff_hap2 <- read_gff(gff_path_hap2, fields = c("seqid", "type", "start", "end", "strand", "ID", "Name"))
 
@@ -943,7 +841,7 @@ indel_genes <- indel_extended %>% filter(type=="gene")
 indel_genes <- indel_genes %>%
   mutate(label = ifelse(is.na(Name), ID, Name))
 
-indel_genes$haplotype <- "lgra_hap1"
+indel_genes$haplotype <- "hap1"
 
 
 #Hap2
@@ -955,14 +853,14 @@ recessive_indel_genes <- recessive_indel_extended %>% filter(type=="gene")
 recessive_indel_genes <- recessive_indel_genes %>%
   mutate(label = ifelse(is.na(Name), ID, Name))
 
-recessive_indel_genes$haplotype <- "lgra_hap2"
+recessive_indel_genes$haplotype <- "hap2"
 
 
 # Plot
 
-lgra_hap12_genes <- rbind(indel_genes, recessive_indel_genes)
+hap12_genes <- rbind(indel_genes, recessive_indel_genes)
 
-geneplot_lgra <- GC_chart(lgra_hap12_genes, 
+geneplot_sp <- GC_chart(hap12_genes, 
              start = "start", 
              end = "end",
              cluster = "haplotype",
@@ -978,330 +876,36 @@ geneplot_lgra <- GC_chart(lgra_hap12_genes,
   GC_links("label", value1 = c("NOV", "4CLL6"), cluster = c(1,2)) %>% 
   GC_annotation(cluster=1, type="line", x1=12417815, y1=60, x2=12417815, y2=40) %>%  # Where indel ends in hap1 (gene 4CLL6)
   GC_annotation(cluster=2, type="line", x1=4931098, y1=60, x2=4931098, y2=40) %>%  # Where indel ends in hap2 (gene 4CLL6)
-  GC_annotation(cluster=1, type="line", x1=11858246, y1=60, x2=11858246, y2=40) %>%  # Other gaps in hap1 (NOV in Lgra)
-  GC_annotation(cluster=2, type="line", x1=5006963, y1=60, x2=5006963, y2=40)  # Other gaps in hap2 (NOV in Lgra)
+  GC_annotation(cluster=1, type="line", x1=11858246, y1=60, x2=11858246, y2=40) %>%  # Other gaps in hap1 (NOV in spe1)
+  GC_annotation(cluster=2, type="line", x1=5006963, y1=60, x2=5006963, y2=40)  # Other gaps in hap2 (NOV in spe1)
   # %>% GC_cluster(separate_strands = TRUE, strand_spacing = 3)
   # %>% GC_cluster(prevent_gene_overlap = TRUE, overlap_spacing = 30)
   # %>%  GC_trackMouse() # useful if you want to track coordinates
 # For saving plot see below
-geneplot_lgra
+geneplot_sp
 
 
 # Save the plots as pdf (or .png, .jpg, .jpeg, .webp).
 # You need chrome or similar and you might need to set the chrome variable. In my computer (Brave browser based on chrome):
 # Sys.setenv(CHROMOTE_CHROME = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser")
-htmlwidgets::saveWidget(geneplot_lgra, "temp.html", selfcontained=T)
+htmlwidgets::saveWidget(geneplot_sp, "temp.html", selfcontained=T)
 webshot2::webshot(
   "temp.html", 
-  "Lgrandiflorum_indel_extended_hap1_hap2_rescale.pdf",
+  "spe1ndiflorum_indel_extended_hap1_hap2_rescale.pdf",
   vwidth = 1900,
   vheight=2000,
   zoom = 1, # Supposed to increase zoom for higher resolution, doesn't work with pdf
   selector = ".geneviewer")
 
 
-```
-
-### Lperenne
-
-#### Hap1
-
-```{r}
-library(tidyverse)
-library(ggplot2)
-# Assume "results" df has been produced. I think "normean and "normedian" would work as well
-window_value <- 50000
-results_per_2 <- normedian[normedian$chromosome=="h1tg000002l",]
-results_per_9 <- normedian[normedian$chromosome=="h1tg000009l",]
-results_per_26 <- normedian[normedian$chromosome=="h1tg000026l",]
-results_per_47 <- normedian[normedian$chromosome=="h1tg000047l",]
-results_three_c <- rbind(results_per_2,results_per_9,results_per_47)
-results_per_2_indel <- normedian[normedian$chromosome == "h1tg000002l" & normedian$end<=6000000,]
-perc_results_per_2 <- quantile(results_per_2$base_count, probs = seq(0, 1, 0.1))[2]
-results_per_2_indel <- results_per_2_indel %>% filter(base_count>perc_results_per_2)
-
-for (i in c("results_per_2_indel")) {
-  plotres <- get(i)
-# Unnest and summarize for Phenotype 1
-results_flat1 <- plotres %>%
-  unnest(cols = c(normalized_median_coverage_phenotype1)) %>%
-  group_by(end) %>%
-  summarise(
-    mean_median_coverage1 = mean(normalized_median_coverage_phenotype1, na.rm = TRUE),
-    median_coverage1 = median(normalized_median_coverage_phenotype1, na.rm = TRUE),
-    min_coverage1 = min(normalized_median_coverage_phenotype1, na.rm = TRUE),
-    max_coverage1 = max(normalized_median_coverage_phenotype1, na.rm = TRUE),
-    .groups = 'drop'
-  )
-
-# Unnest and summarize for Phenotype 2
-results_flat2 <- plotres %>%
-  unnest(cols = c(normalized_median_coverage_phenotype2)) %>%
-  group_by(end) %>%
-  summarise(
-    mean_median_coverage2 = mean(normalized_median_coverage_phenotype2, na.rm = TRUE),
-    median_coverage2 = median(normalized_median_coverage_phenotype2, na.rm = TRUE),
-    min_coverage2 = min(normalized_median_coverage_phenotype2, na.rm = TRUE),
-    max_coverage2 = max(normalized_median_coverage_phenotype2, na.rm = TRUE),
-    .groups = 'drop'
-  )
-
-
-
-# for (i in c("results_per_2","results_per_9", "results_per_47")) {
-#   plotres <- get(i)
-# # Unnest and summarize for Phenotype 1
-# results_flat1 <- plotres %>%
-#   unnest(cols = c(normalized_mean_coverage_phenotype1)) %>%
-#   group_by(chromosome, end) %>%
-#   summarise(
-#     median_coverage1 = median(normalized_mean_coverage_phenotype1, na.rm = TRUE),
-#     min_coverage1 = min(normalized_mean_coverage_phenotype1, na.rm = TRUE),
-#     max_coverage1 = max(normalized_mean_coverage_phenotype1, na.rm = TRUE),
-#     .groups = 'drop'
-#   )
-# 
-# # Unnest and summarize for Phenotype 2
-# results_flat2 <- plotres %>%
-#   unnest(cols = c(normalized_mean_coverage_phenotype2)) %>%
-#   group_by(chromosome, end) %>%
-#   summarise(
-#     median_coverage2 = median(normalized_mean_coverage_phenotype2, na.rm = TRUE),
-#     min_coverage2 = min(normalized_mean_coverage_phenotype2, na.rm = TRUE),
-#     max_coverage2 = max(normalized_mean_coverage_phenotype2, na.rm = TRUE),
-#     .groups = 'drop'
-#   )
-
-
-# Merge the two summarized data frames by `end`
-results_combined <- results_flat1 %>%
-  full_join(results_flat2, by = c("end")) # you can add "chromosome" if you have it in the output. Otherwise you might have to subset for chr.
-
-
-# Plot using ggplot2
-covplot <- ggplot(data=results_combined, aes(x=end-window_value)) + # change for different windows
-  # Background shaded area
-  geom_rect(aes(xmin=1084734, xmax=4887446, ymin=-Inf, ymax=Inf), fill="lightgray", alpha=0.01) + # remove for contigs except 2
-  geom_segment(aes(x=3141628, xend=3141628, y=0, yend=20), color="red", linetype="solid", size=0.1) + # TSS1:3141949-3142298 remove for contigs except 2
-  geom_segment(aes(x=1957667, xend=1957667, y=0, yend=20), color="red4", linetype="solid", size=0.1) + # WDR44:1957823-2016281 remove for contigs except 2
-  # Ribbon for Phenotype 1
-  geom_ribbon(aes(ymin=min_coverage1, ymax=max_coverage1), fill="blue1", alpha=0.1) +
-  # Ribbon for Phenotype 2
-  geom_ribbon(aes(ymin=min_coverage2, ymax=max_coverage2), fill="black", alpha=0.2) +
-  # Median line for Phenotype 1
-  geom_line(aes(y=mean_median_coverage1), color="blue1", size=0.5, alpha=1) +
-  # Median line for Phenotype 2
-  geom_line(aes(y=mean_median_coverage2), color="blue4", linetype="longdash", size=0.5, alpha=1) +
-  labs(x="End", y="Coverage") +
-  theme_minimal() +
-  scale_x_continuous(expand = expansion(mult = c(0, 0.05)), breaks = seq(as.numeric(results_combined[1,1]-window_value), as.numeric(results_combined[nrow(results_combined),][1]), by = 1000000), labels = function(x) format(x, scientific = FALSE)) +
-  scale_y_continuous(limits = c(-0.5, 60),
-                     expand = expansion(mult = c(0, 0.1))) +
-  theme(
-    axis.line = element_line(color = "grey", linewidth = 0.5, linetype = 1),
-    panel.grid.major = element_blank(), # Remove major grid lines
-    panel.grid.minor = element_blank(),  # Remove minor grid lines
-    axis.ticks.x = element_line(color = "black"),
-    axis.ticks.y = element_line(color = "black")
-    )
-  # + ylim(c(0, 50))
-
-
-print(covplot)
-
-}
-# ggsave("median_coverage_Lper_indel.pdf",covplot)
-```
-
-#### Hap2
-
-```{r}
-library(tidyverse)
-library(ggplot2)
-
-# Assume "results" df has been produced. I think "normean and "normedian" would work as well
-window_value <- 50000
-results_per_35 <- normedian[normedian$chromosome=="h2tg000035l",]
-results_per_21 <- normedian[normedian$chromosome=="h2tg000021l",]
-results_three_c <- rbind(results_per_2,results_per_9,results_per_47)
-results_per_35_pin_specific <- normedian[normedian$chromosome == "h2tg000035l" & normedian$start >= 22000000 & normedian$end<=27000000,]
-
-
-for (i in c("results_per_35", "results_per_21", "results_per_35_pin_specific")) {
-  plotres <- get(i)
-# Unnest and summarize for Phenotype 1
-results_flat1 <- plotres %>%
-  unnest(cols = c(normalized_median_coverage_phenotype1)) %>%
-  group_by(end) %>%
-  summarise(
-    mean_median_coverage1 = mean(normalized_median_coverage_phenotype1, na.rm = TRUE),
-    median_coverage1 = median(normalized_median_coverage_phenotype1, na.rm = TRUE),
-    min_coverage1 = min(normalized_median_coverage_phenotype1, na.rm = TRUE),
-    max_coverage1 = max(normalized_median_coverage_phenotype1, na.rm = TRUE),
-    .groups = 'drop'
-  )
-
-# Unnest and summarize for Phenotype 2
-results_flat2 <- plotres %>%
-  unnest(cols = c(normalized_median_coverage_phenotype2)) %>%
-  group_by(end) %>%
-  summarise(
-    mean_median_coverage2 = mean(normalized_median_coverage_phenotype2, na.rm = TRUE),
-    median_coverage2 = median(normalized_median_coverage_phenotype2, na.rm = TRUE),
-    min_coverage2 = min(normalized_median_coverage_phenotype2, na.rm = TRUE),
-    max_coverage2 = max(normalized_median_coverage_phenotype2, na.rm = TRUE),
-    .groups = 'drop'
-  )
-
-
-
-# for (i in c("results_per_2","results_per_9", "results_per_47")) {
-#   plotres <- get(i)
-# # Unnest and summarize for Phenotype 1
-# results_flat1 <- plotres %>%
-#   unnest(cols = c(normalized_mean_coverage_phenotype1)) %>%
-#   group_by(chromosome, end) %>%
-#   summarise(
-#     median_coverage1 = median(normalized_mean_coverage_phenotype1, na.rm = TRUE),
-#     min_coverage1 = min(normalized_mean_coverage_phenotype1, na.rm = TRUE),
-#     max_coverage1 = max(normalized_mean_coverage_phenotype1, na.rm = TRUE),
-#     .groups = 'drop'
-#   )
-# 
-# # Unnest and summarize for Phenotype 2
-# results_flat2 <- plotres %>%
-#   unnest(cols = c(normalized_mean_coverage_phenotype2)) %>%
-#   group_by(chromosome, end) %>%
-#   summarise(
-#     median_coverage2 = median(normalized_mean_coverage_phenotype2, na.rm = TRUE),
-#     min_coverage2 = min(normalized_mean_coverage_phenotype2, na.rm = TRUE),
-#     max_coverage2 = max(normalized_mean_coverage_phenotype2, na.rm = TRUE),
-#     .groups = 'drop'
-#   )
-
-
-# Merge the two summarized data frames by `end`
-results_combined <- results_flat1 %>%
-  full_join(results_flat2, by = c("end")) # you can add "chromosome" if you have it in the output. Otherwise you might have to subset for chr.
-
-
-# Plot using ggplot2
-covplot <- ggplot(data=results_combined, aes(x=end-(window_value/2))) + # change for different windows
-  # Background shaded area
-  #geom_rect(aes(xmin=1084734, xmax=5048168, ymin=-Inf, ymax=Inf), fill="lightgray", alpha=0.01) + # remove for contigs except 2
-  #geom_segment(aes(x=3141949, xend=3141949, y=0, yend=20), color="red", linetype="solid", size=0.1) + # TSS1:3141949-3142298 remove for contigs except 2
-  #geom_segment(aes(x=1957823, xend=1957823, y=0, yend=20), color="red4", linetype="solid", size=0.1) + # WDR44:1957823-2016281 remove for contigs except 2
-  # Ribbon for Phenotype 1
-  geom_ribbon(aes(ymin=min_coverage1, ymax=max_coverage1), fill="blue1", alpha=0.1) +
-  # Ribbon for Phenotype 2
-  geom_ribbon(aes(ymin=min_coverage2, ymax=max_coverage2), fill="black", alpha=0.2) +
-  # Median line for Phenotype 1
-  geom_line(aes(y=mean_median_coverage1), color="blue1", size=0.5, alpha=1) +
-  # Median line for Phenotype 2
-  geom_line(aes(y=mean_median_coverage2), color="blue4", linetype="longdash", size=0.5, alpha=1) +
-  labs(x="End", y="Coverage") +
-  theme_minimal() +
-  scale_x_continuous(expand = expansion(mult = c(0, 0.05)), breaks = seq(as.numeric(results_combined[1,1]-window_value), as.numeric(results_combined[nrow(results_combined),][1]), by = 1000000), labels = function(x) format(x, scientific = FALSE)) +
-  scale_y_continuous(limits = c(-0.5, 60),
-                     expand = expansion(mult = c(0, 0.1))) +
-  theme(
-    axis.line = element_line(color = "grey", linewidth = 0.5, linetype = 1),
-    panel.grid.major = element_blank(), # Remove major grid lines
-    panel.grid.minor = element_blank(),  # Remove minor grid lines
-    axis.ticks.x = element_line(color = "black"),
-    axis.ticks.y = element_line(color = "black"),
-    axis.text.x = element_text(angle = 45, vjust = 1, hjust=1)
-    )
-  # + ylim(c(0, 50))
-
-
-print(covplot)
-
-}
-# ggsave("median_coverage_Lper_indel.pdf",covplot)
-```
-
-#### Plot genes
-
-```{r}
-library(dplyr)
-library(geneviewer)
-library(webshot2)
-
-#Set paths
-gff_path_hap1_lper <- "/Users/capsella/analyses_Slocus/annotation/manual_curation/L_perenne/curated_gff/rc3_functional_curated_longest_agat.gff"
-gff_path_hap2_lper <- "/Users/capsella/analyses_Slocus/annotation/Lperenne_hap2_longest.gff"
-gff_lper <- read_gff(gff_path_hap1_lper, fields = c("seqid", "type", "start", "end", "strand", "ID", "Name"))
-gff_hap2_lper <- read_gff(gff_path_hap2_lper, fields = c("seqid", "type", "start", "end", "strand", "ID", "Name"))
-
-#Hap1
-indel_extended_lper <- gff_lper %>% filter(seqid=="h1tg000002l") %>% filter(start>1071027 & end<4887446) # includes SERGT1
-# indel_lper <- gff_lper %>% filter(seqid=="h1tg000002l") %>% filter(start>1084734 & end<4887446)
-# indel_cds <- indel %>% filter(type=="CDS")
-indel_genes_lper <- indel_extended_lper %>% filter(type=="gene")
-
-indel_genes_lper <- indel_genes_lper %>%
-  mutate(label = ifelse(is.na(Name), ID, Name))
-
-indel_genes_lper$haplotype <- "lper_hap1"
-
-#Hap2
-recessive_indel_extended_lper <- gff_hap2_lper %>% filter(seqid=="h2tg000035l") %>% filter(start>23262610 & end<24031000) # includes SERGT1
-# recessive_indel_lper <- gff_lper %>% filter(seqid=="h1tg000002l") %>% filter(start>23262610 & end<24026031)
-# indel_cds <- indel %>% filter(type=="CDS")
-recessive_indel_genes_lper <- recessive_indel_extended_lper %>% filter(type=="gene")
-
-recessive_indel_genes_lper <- recessive_indel_genes_lper %>%
-  mutate(label = ifelse(is.na(Name), ID, Name))
-
-recessive_indel_genes_lper$haplotype <- "lper_hap2"
-
-
-# Plot
-
-lper_hap12_genes <- rbind(indel_genes_lper, recessive_indel_genes_lper)
-
-
-geneplot_lper <- GC_chart(lper_hap12_genes, 
-             start = "start", 
-             end = "end",
-             cluster = "haplotype",
-             height = "500px",
-            width = "700px",) %>%
-#  GC_cluster(prevent_gene_overlap = TRUE, overlap_spacing = 50) %>% 
-  GC_genes(marker = "boxarrow", marker_size = "small") %>% 
-  GC_labels("label") %>% 
-  GC_scale(padding = 1, scale_breaks = FALSE, scale_break_threshold = 10, scale_break_padding = 1, hidden = FALSE, axis_position = "bottom", y = NULL, tickValues = c(1071027, 1500000, 2000000, 2500000, 3000000, 3500000, 4000000, 4500000, 4887446), start = 1071027, end= 4887446, cluster=1) %>%
-  GC_scale(padding = 1, scale_breaks = FALSE, scale_break_threshold = 10, scale_break_padding = 1, hidden = FALSE, axis_position = "bottom", y = NULL, tickValues = c(23262610, 23300000, 23500000, 23700000, 23900000, 24026031), start = 23262610, end= 24026031, cluster=2, reverse = TRUE) %>% 
-  GC_scaleBar(title = "100kb",scaleBarUnit = 100000) %>% 
-  GC_links("label", value1 = c("SERGT1", "SDH2-2", "AGL80"), cluster = c(1,2)) %>% # Link genes. other args: curve = FALSE
-  GC_annotation(cluster=1, type="line", x1=1071027, y1=60, x2=1071027, y2=40) %>%  # Where indel ends in hap1 (gene SERGT1)
-  GC_annotation(cluster=2, type="line", x1=24026031, y1=60, x2=24026031, y2=40) %>%  # Where indel ends in hap2 (gene SERGT1)
-  GC_annotation(cluster=1, type="line", x1=1084734, y1=60, x2=1084734, y2=40) %>%  # Other gaps in hap1 (NOV in Lgra)
-  GC_annotation(cluster=2, type="line", x1=24013690, y1=60, x2=24013690, y2=40)  # Other gaps in hap2 (NOV in Lgra)
-  # %>%  GC_trackMouse() # useful if you want to track coordinates
-
-geneplot_lper
-
-# Save the plot as pdf (or .png, .jpg, .jpeg, .webp).
-# You need chrome or similar and you might need to set the chrome variable. In my computer (Brave browser based on chrome):
-# Sys.setenv(CHROMOTE_CHROME = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser")
-htmlwidgets::saveWidget(geneplot_lper, "temp.html", selfcontained=T)
-webshot2::webshot(
-  "temp.html", 
-  "Lperenne_indel_extended_hap1_hap2_rescale.pdf",
-  vwidth = 1900,
-  vheight=2000,
-  zoom = 1, # Supposed to increase zoom for higher resolution, doesn't work with pdf
-  selector = ".geneviewer")
 ```
 
 ### Plot two species together
 
 ```{r}
-lgra_lper_hap12_genes <- rbind(recessive_indel_genes, indel_genes, indel_genes_lper, recessive_indel_genes_lper)
+spe1_spe2_hap12_genes <- rbind(recessive_indel_genes, indel_genes, indel_genes_spe1, recessive_indel_genes_spe1)
 
-lgra_lper_hap12_genes[, -8] # Table with all genes
+spe1_spe2_hap12_genes[, -8] # Table with all genes
 
 # to make links for unlabeled TSS1
 tss1_data <- data.frame(
@@ -1309,13 +913,13 @@ tss1_data <- data.frame(
   end1 =  c(3142724),
   start2 = c(11993233),
   end2 = c(11994008),
-  cluster1 = c("lper_hap1"),
-  cluster2 = c("lgra_hap1")
+  cluster1 = c("spe2_hap1"),
+  cluster2 = c("spe1_hap1")
   # identity = c(20, 100),
   # similarity = c(10, 90)
 )
 
-geneplot_both <- GC_chart(lgra_lper_hap12_genes, 
+geneplot_both <- GC_chart(spe1_lper_hap12_genes, 
              start = "start", 
              end = "end",
              cluster = "haplotype",
@@ -1324,22 +928,22 @@ geneplot_both <- GC_chart(lgra_lper_hap12_genes,
 #  GC_cluster(prevent_gene_overlap = TRUE, overlap_spacing = 50) %>% 
   GC_genes(marker = "boxarrow", marker_size = "small") %>% 
   GC_labels("label") %>%
-  GC_scale(padding = 1,hidden = FALSE,axis_position = "bottom", y = NULL, ticksCount = 5, start = c(4928642, 11244948), end = c(5090886, 12420200), cluster = c("lgra_hap2","lgra_hap1")) %>%
+  GC_scale(padding = 1,hidden = FALSE,axis_position = "bottom", y = NULL, ticksCount = 5, start = c(4928642, 11244948), end = c(5090886, 12420200), cluster = c("spe1_hap2","spe1_hap1")) %>%
   GC_scale(padding = 1, scale_breaks = FALSE, scale_break_threshold = 10, scale_break_padding = 1, hidden = FALSE, axis_position = "bottom", y = NULL, tickValues = c(1071027, 1500000, 2000000, 2500000, 3000000, 3500000, 4000000, 4500000, 4887446), start = 1071027, end= 4887446, cluster=3) %>%
   GC_scale(padding = 1, scale_breaks = FALSE, scale_break_threshold = 10, scale_break_padding = 1, hidden = FALSE, axis_position = "bottom", y = NULL, tickValues = c(23262610, 23500000, 23700000, 23900000, 24026031), start = 23262610, end= 24026031, cluster=4) %>%
   GC_scaleBar(title = "100kb",scaleBarUnit = 100000, cluster=c(3,4)) %>% 
   GC_links("label", value1 = c("SERGT1", "SDH2-2", "AGL80"), cluster = c(3,4)) %>% # Link genes. other args: curve = FALSE
   GC_annotation(cluster=3, type="line", x1=1071027, y1=60, x2=1071027, y2=40) %>%  # Where indel ends in hap1 (gene SERGT1)
   GC_annotation(cluster=4, type="line", x1=24026031, y1=60, x2=24026031, y2=40) %>%  # Where indel ends in hap2 (gene SERGT1)
-  GC_annotation(cluster=3, type="line", x1=1084734, y1=60, x2=1084734, y2=40) %>%  # Other gaps in hap1 (NOV in Lgra)
-  GC_annotation(cluster=4, type="line", x1=24013690, y1=60, x2=24013690, y2=40) %>% # Other gaps in hap2 (NOV in Lgra)
-  GC_scaleBar(title = "50kb",scaleBarUnit = 50000, cluster=c("lgra_hap2","lgra_hap1")) %>% 
-  GC_links("label", value1 = c("NOV", "4CLL6"), cluster = c("lgra_hap2","lgra_hap1")) %>% 
-  GC_annotation(cluster="lgra_hap1", type="line", x1=12417815, y1=60, x2=12417815, y2=40) %>%  # Where indel ends in hap1 (gene 4CLL6)
-  GC_annotation(cluster="lgra_hap2", type="line", x1=4931098, y1=60, x2=4931098, y2=40) %>%  # Where indel ends in hap2 (gene 4CLL6)
-  GC_annotation(cluster="lgra_hap1", type="line", x1=11858246, y1=60, x2=11858246, y2=40) %>%  # Other gaps in hap1 (NOV in Lgra)
-  GC_annotation(cluster="lgra_hap2", type="line", x1=5006963, y1=60, x2=5006963, y2=40)  %>% 
-  GC_links("label", value1 = c("wdr44", "MPT1"), cluster = c("lgra_hap1","lper_hap1"), curve = FALSE) %>%
+  GC_annotation(cluster=3, type="line", x1=1084734, y1=60, x2=1084734, y2=40) %>%  # Other gaps in hap1 (NOV in spe1)
+  GC_annotation(cluster=4, type="line", x1=24013690, y1=60, x2=24013690, y2=40) %>% # Other gaps in hap2 (NOV in spe1)
+  GC_scaleBar(title = "50kb",scaleBarUnit = 50000, cluster=c("spe1_hap2","spe1_hap1")) %>% 
+  GC_links("label", value1 = c("NOV", "4CLL6"), cluster = c("spe1_hap2","spe1_hap1")) %>% 
+  GC_annotation(cluster="spe1_hap1", type="line", x1=12417815, y1=60, x2=12417815, y2=40) %>%  # Where indel ends in hap1 (gene 4CLL6)
+  GC_annotation(cluster="spe1_hap2", type="line", x1=4931098, y1=60, x2=4931098, y2=40) %>%  # Where indel ends in hap2 (gene 4CLL6)
+  GC_annotation(cluster="spe1_hap1", type="line", x1=11858246, y1=60, x2=11858246, y2=40) %>%  # Other gaps in hap1 (NOV in spe1)
+  GC_annotation(cluster="spe1_hap2", type="line", x1=5006963, y1=60, x2=5006963, y2=40)  %>% 
+  GC_links("label", value1 = c("wdr44", "MPT1"), cluster = c("spe1_hap1","spe2_hap1"), curve = FALSE) %>%
   GC_links(data=tss1_data, curve=FALSE) # Other
 
 geneplot_both
@@ -1350,7 +954,7 @@ geneplot_both
 htmlwidgets::saveWidget(geneplot_both, "temp.html", selfcontained=T)
 webshot2::webshot(
   "temp.html", 
-  "Lgra_Ler_hap1_hap2_hap1together.pdf",
+  "sp1_Ler_hap1_hap2_hap1together.pdf",
   vwidth = 1900,
   vheight=2000,
   zoom = 1, # Supposed to increase zoom for higher resolution, doesn't work with pdf
@@ -1389,6 +993,6 @@ You can make this bed (bedgraph) files into bigwig as following:
 
 -   Locally in a conda env. In my case in `conda activate BEDTools`
 
-    and then e.g. : `for i in 1 2; do for j in median min max; do bedGraphToBigWig p${i}_${j}.bed Linum_perenne_hap1_noMit_noPlast_rm_nomoth_folded.fasta.fai p${i}_${j}.bw; done done`
+    and then e.g. : `for i in 1 2; do for j in median min max; do bedGraphToBigWig p${i}_${j}.bed species_hap1_noMit_noPlast_rm_nomoth_folded.fasta.fai p${i}_${j}.bw; done done`
 
 Did it but doesn't look very nice for figures. It is nice for just looking at the genomes.

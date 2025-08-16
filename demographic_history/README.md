@@ -5,7 +5,7 @@
 Has the files needed to run dadi on one population. You need the SFS alrady produced using easySFS (or any other way you like)
 
 ### dadi_2D
-Has the files needed to run dadi for joint inference in two populations. YOu need the (SFSs)
+Has the files needed to run dadi for joint inference in two populations. You need the SFSs
 
 ### bootstrap
 I should incorporate the bootstrap procedure in each inference. The problem is that I don't always subsample and if I do, I need to somehow specify that. Also the differences between running 1D and 2D (see below)  

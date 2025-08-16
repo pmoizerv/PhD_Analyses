@@ -1,9 +1,12 @@
 ## Coverage and TE analyses scripts
 
-As I ran these two generally in parallel due to using updated annotation/assemblies, I put the here together. Might need to split them to make sense
+As I ran these two generally in parallel due to using updated annotation/assemblies, I put them here together.  
+Also, they are not really polished, more like descriptive "how to"s that include scripts.
 
 ---
 ### Coverage
+
+Scripts used for the [S-locus paper](https://doi.org/10.1111/nph.70392)
 
 ---
 ### TE
